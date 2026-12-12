@@ -60,8 +60,12 @@ impl Canvas {
         self.pixels.fill(color);
     }
 
-    /// Fills a rectangle; parts outside the canvas are skipped.
+    /// Fills a rectangle; parts outside the canvas are skipped, and a
+    /// rectangle with no width or height draws nothing.
     pub fn fill_rect(&mut self, x: i32, y: i32, w: i32, h: i32, color: Rgb) {
+        if w <= 0 || h <= 0 {
+            return;
+        }
         let x0 = x.clamp(0, self.width as i32);
         let y0 = y.clamp(0, self.height as i32);
         let x1 = x.saturating_add(w).clamp(0, self.width as i32);
@@ -159,6 +163,14 @@ mod tests {
         assert_eq!(c.get(3, 2), Some(9));
         c.fill_rect(i32::MAX - 1, 0, i32::MAX, 1, 1); // no overflow panic
         assert_eq!(c.get(5, 0), None);
+    }
+
+    #[test]
+    fn fill_rect_with_negative_size_draws_nothing() {
+        let mut c = Canvas::new(8, 4);
+        c.fill_rect(5, 0, -3, 2, 7); // would cover x 2..5 if flipped
+        c.fill_rect(1, 3, 2, -2, 7);
+        assert!(c.pixels().iter().all(|&p| p == 0));
     }
 
     #[test]
