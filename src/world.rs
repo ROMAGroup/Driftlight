@@ -424,13 +424,18 @@ impl World {
         }
     }
 
+    /// Whether a cell overlaps a fighter in play, or a spawn's body, where
+    /// a fighter will come back: a block there would bury it on respawn.
     fn cell_has_fighter(&self, x: i32, y: i32) -> bool {
-        (0..FIGHTERS).any(|j| {
-            if !self.in_play(j) {
-                return false;
-            }
-            let (min, max) = self.body(j);
+        let overlaps = |(min, max): (Vec2, Vec2)| {
             floor(min.x) <= x && x < ceil(max.x) && floor(min.y) <= y && y < ceil(max.y)
+        };
+        (0..FIGHTERS).any(|j| {
+            let at_spawn = Fighter {
+                pos: self.arena.spawns[j],
+                ..self.fighters[j].clone()
+            };
+            overlaps(body(&self.tuning, &at_spawn)) || (self.in_play(j) && overlaps(self.body(j)))
         })
     }
 

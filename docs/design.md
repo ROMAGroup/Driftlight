@@ -25,7 +25,8 @@ How Driftlight's systems work and why.
 - Dodge: a burst of speed and a window where nothing hits.
 - Dig and place aim beside the fighter, or above/below with up/down.
   Dirt can be dug and placed; stone can't. Nobody can place a block inside
-  a fighter.
+  a fighter, or where a fighter's body stands at a spawn point, so nobody
+  comes back inside a block.
 - Leaving the arena by more than `blast_margin` loses a life. The last
   life lost ends the match.
 
