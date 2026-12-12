@@ -1,154 +1,174 @@
 //! Tuning values, loaded from `data/tuning.toml` at start.
 //!
 //! The file is flat `key = number` lines with `#` comments, a strict subset
-//! of TOML, so it needs no parser crate. Every key is required and unknown
-//! keys are errors, so a typo can't silently fall back to a default.
+//! of TOML, so it needs no parser crate. Every key is required, unknown or
+//! repeated keys are errors and every value is range-checked, so a typo
+//! can't silently become a default.
 
 use std::fmt;
 use std::path::Path;
 
-/// Every tuning value the simulation reads. Units are per second.
+/// Why a data file could not be used.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Tuning {
-    /// World units from the arena's centre to each edge.
-    pub arena_half_size: f32,
-    /// Acceleration from a full nudge.
-    pub thrust: f32,
-    /// Fraction of speed lost per second.
-    pub drag: f32,
-    /// Speed is clamped to this.
-    pub max_speed: f32,
-    /// The player's collision radius.
-    pub player_radius: f32,
-    /// Light at the start of a run.
-    pub light_start: f32,
-    /// Light never goes above this.
-    pub light_max: f32,
-    /// Light lost per second.
-    pub light_decay: f32,
-    /// Light gained per spark collected.
-    pub spark_light: f32,
-    /// Sparks on the field at once.
-    pub spark_count: u32,
-    /// A spark's collision radius.
-    pub spark_radius: f32,
-}
+pub struct DataError(pub String);
 
-/// Why the tuning file could not be used.
-#[derive(Debug, Clone, PartialEq)]
-pub struct TuningError(String);
-
-impl fmt::Display for TuningError {
+impl fmt::Display for DataError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "tuning file: {}", self.0)
+        f.write_str(&self.0)
     }
 }
 
-impl std::error::Error for TuningError {}
+impl std::error::Error for DataError {}
+
+/// Declares `Tuning` once: field, allowed range and meaning. The parser,
+/// the range checks and the docs all come from this one list.
+macro_rules! tuning {
+    ($($(#[doc = $doc:literal])* $name:ident: $lo:literal ..= $hi:literal,)*) => {
+        /// Every gameplay number. Distances are in tiles, times in ticks
+        /// (60 per second), speeds in tiles per tick.
+        #[derive(Debug, Clone, PartialEq)]
+        pub struct Tuning {
+            $($(#[doc = $doc])* pub $name: f32,)*
+        }
+
+        impl Tuning {
+            /// Parses tuning text. Errors name the line or key and say
+            /// what to fix.
+            pub fn parse(text: &str) -> Result<Self, DataError> {
+                let mut values = parse_pairs(text)?;
+                let mut take = |key: &str, lo: f32, hi: f32| -> Result<f32, DataError> {
+                    let pos = values.iter().position(|(k, _, _)| k == key).ok_or_else(|| {
+                        DataError(format!("tuning: missing `{key}`"))
+                    })?;
+                    let (_, v, line) = values.swap_remove(pos);
+                    if !(lo..=hi).contains(&v) {
+                        return Err(DataError(format!(
+                            "tuning line {line}: `{key}` is {v}, must be from {lo} to {hi}"
+                        )));
+                    }
+                    Ok(v)
+                };
+                let tuning = Tuning { $($name: take(stringify!($name), $lo, $hi)?,)* };
+                if let Some((key, _, line)) = values.first() {
+                    return Err(DataError(format!("tuning line {line}: unknown key `{key}`")));
+                }
+                Ok(tuning)
+            }
+        }
+    };
+}
+
+tuning! {
+    /// Downward acceleration per tick.
+    gravity: 0.0 ..= 0.1,
+    /// Fastest fall, tiles per tick. Under 1 so nothing skips a tile.
+    max_fall: 0.05 ..= 0.9,
+    /// Top running speed.
+    run_speed: 0.01 ..= 0.9,
+    /// Speed gained per tick toward the run speed on the ground.
+    ground_accel: 0.001 ..= 1.0,
+    /// Same, in the air.
+    air_accel: 0.0 ..= 1.0,
+    /// Upward speed of a jump.
+    jump_speed: 0.05 ..= 0.9,
+    /// Jumps before landing again, the first included.
+    jumps: 1.0 ..= 5.0,
+    /// Fighter width.
+    fighter_width: 0.2 ..= 3.0,
+    /// Fighter height.
+    fighter_height: 0.2 ..= 3.0,
+    /// Light attack: ticks before the hit is live.
+    light_startup: 0.0 ..= 60.0,
+    /// Light attack: ticks the hit is live.
+    light_active: 1.0 ..= 60.0,
+    /// Light attack: ticks of recovery after.
+    light_recovery: 0.0 ..= 120.0,
+    /// Light attack: damage added, in percent.
+    light_damage: 0.0 ..= 100.0,
+    /// Light attack: knockback speed at 0% damage.
+    light_knockback: 0.0 ..= 0.9,
+    /// Light attack: reach in front of the fighter.
+    light_reach: 0.1 ..= 5.0,
+    /// Heavy attack: ticks before the hit is live.
+    heavy_startup: 0.0 ..= 120.0,
+    /// Heavy attack: ticks the hit is live.
+    heavy_active: 1.0 ..= 60.0,
+    /// Heavy attack: ticks of recovery after.
+    heavy_recovery: 0.0 ..= 120.0,
+    /// Heavy attack: damage added, in percent.
+    heavy_damage: 0.0 ..= 100.0,
+    /// Heavy attack: knockback speed at 0% damage.
+    heavy_knockback: 0.0 ..= 0.9,
+    /// Heavy attack: reach in front of the fighter.
+    heavy_reach: 0.1 ..= 5.0,
+    /// Extra knockback per 100% of the target's damage, as a multiple.
+    knockback_growth: 0.0 ..= 10.0,
+    /// Knockback never exceeds this, tiles per tick (under 1, see max_fall).
+    max_knockback: 0.1 ..= 0.95,
+    /// Upward share of a hit's launch direction, 0 flat to 1 straight up.
+    launch_lift: 0.0 ..= 1.0,
+    /// Ticks a hit fighter can't act, per tile-per-tick of knockback.
+    hitstun_per_speed: 0.0 ..= 200.0,
+    /// Fraction of launch speed lost per tick while flying.
+    launch_drag: 0.0 ..= 0.5,
+    /// Dodge: ticks the fighter can't be hit.
+    dodge_ticks: 1.0 ..= 60.0,
+    /// Dodge: ticks before another dodge.
+    dodge_cooldown: 0.0 ..= 240.0,
+    /// Dodge: speed of the dodge burst.
+    dodge_speed: 0.0 ..= 0.9,
+    /// Ticks between digs or places.
+    build_cooldown: 0.0 ..= 120.0,
+    /// Blocks a fighter can carry.
+    max_blocks: 0.0 ..= 999.0,
+    /// Blocks each fighter starts with.
+    start_blocks: 0.0 ..= 999.0,
+    /// Lives per fighter.
+    stocks: 1.0 ..= 99.0,
+    /// How far past the arena's edges a fighter is knocked out, in tiles.
+    blast_margin: 0.0 ..= 100.0,
+    /// Ticks a knocked-out fighter waits before coming back.
+    respawn_ticks: 0.0 ..= 600.0,
+    /// Ticks a fighter can't be hit after coming back.
+    respawn_invulnerable: 0.0 ..= 600.0,
+}
 
 impl Tuning {
     /// Reads and parses a tuning file.
-    pub fn load(path: &Path) -> Result<Self, TuningError> {
+    pub fn load(path: &Path) -> Result<Self, DataError> {
         let text = std::fs::read_to_string(path)
-            .map_err(|e| TuningError(format!("can't read {}: {e}", path.display())))?;
+            .map_err(|e| DataError(format!("can't read {}: {e}", path.display())))?;
         Self::parse(&text)
     }
+}
 
-    /// Parses tuning text. Errors name the line and say what to fix.
-    pub fn parse(text: &str) -> Result<Self, TuningError> {
-        let mut values: Vec<(&str, f32, usize)> = Vec::new();
-        for (i, raw) in text.lines().enumerate() {
-            let line_no = i + 1;
-            let line = raw.split('#').next().unwrap_or("").trim();
-            if line.is_empty() {
-                continue;
-            }
-            let (key, value) = line
-                .split_once('=')
-                .ok_or_else(|| TuningError(format!("line {line_no}: expected `key = number`")))?;
-            let key = key.trim();
-            let value: f32 = value
-                .trim()
-                .parse()
-                .map_err(|_| TuningError(format!("line {line_no}: `{key}` is not a number")))?;
-            if !value.is_finite() {
-                return Err(TuningError(format!(
-                    "line {line_no}: `{key}` must be finite"
-                )));
-            }
-            if values.iter().any(|(k, _, _)| *k == key) {
-                return Err(TuningError(format!("line {line_no}: `{key}` is set twice")));
-            }
-            values.push((key, value, line_no));
+fn parse_pairs(text: &str) -> Result<Vec<(String, f32, usize)>, DataError> {
+    let mut values: Vec<(String, f32, usize)> = Vec::new();
+    for (i, raw) in text.lines().enumerate() {
+        let line = i + 1;
+        let body = raw.split('#').next().unwrap_or("").trim();
+        if body.is_empty() {
+            continue;
         }
-
-        let mut take = |name: &str| -> Result<f32, TuningError> {
-            let pos = values
-                .iter()
-                .position(|(k, _, _)| *k == name)
-                .ok_or_else(|| TuningError(format!("missing `{name}`")))?;
-            Ok(values.swap_remove(pos).1)
-        };
-        let spark_count = take("spark_count")?;
-        if spark_count.fract() != 0.0 || !(0.0..=10_000.0).contains(&spark_count) {
-            return Err(TuningError(
-                "`spark_count` must be a whole number from 0 to 10000".into(),
-            ));
+        let (key, value) = body
+            .split_once('=')
+            .ok_or_else(|| DataError(format!("tuning line {line}: expected `key = number`")))?;
+        let key = key.trim();
+        let value: f32 = value
+            .trim()
+            .parse()
+            .map_err(|_| DataError(format!("tuning line {line}: `{key}` is not a number")))?;
+        if !value.is_finite() {
+            return Err(DataError(format!(
+                "tuning line {line}: `{key}` must be finite"
+            )));
         }
-        let tuning = Tuning {
-            arena_half_size: take("arena_half_size")?,
-            thrust: take("thrust")?,
-            drag: take("drag")?,
-            max_speed: take("max_speed")?,
-            player_radius: take("player_radius")?,
-            light_start: take("light_start")?,
-            light_max: take("light_max")?,
-            light_decay: take("light_decay")?,
-            spark_light: take("spark_light")?,
-            spark_count: spark_count as u32,
-            spark_radius: take("spark_radius")?,
-        };
-        if let Some((key, _, line_no)) = values.first() {
-            return Err(TuningError(format!("line {line_no}: unknown key `{key}`")));
+        if values.iter().any(|(k, _, _)| k == key) {
+            return Err(DataError(format!(
+                "tuning line {line}: `{key}` is set twice"
+            )));
         }
-        tuning.validate()?;
-        Ok(tuning)
+        values.push((key.to_string(), value, line));
     }
-
-    fn validate(&self) -> Result<(), TuningError> {
-        let positive = [
-            ("arena_half_size", self.arena_half_size),
-            ("max_speed", self.max_speed),
-            ("player_radius", self.player_radius),
-            ("light_max", self.light_max),
-            ("spark_radius", self.spark_radius),
-        ];
-        for (name, v) in positive {
-            if v <= 0.0 {
-                return Err(TuningError(format!("`{name}` must be above 0")));
-            }
-        }
-        let non_negative = [
-            ("thrust", self.thrust),
-            ("drag", self.drag),
-            ("light_decay", self.light_decay),
-            ("spark_light", self.spark_light),
-        ];
-        for (name, v) in non_negative {
-            if v < 0.0 {
-                return Err(TuningError(format!("`{name}` must not be negative")));
-            }
-        }
-        if self.light_start <= 0.0 || self.light_start > self.light_max {
-            return Err(TuningError(
-                "`light_start` must be above 0 and at most `light_max`".into(),
-            ));
-        }
-        if self.player_radius >= self.arena_half_size {
-            return Err(TuningError(
-                "`player_radius` must be smaller than `arena_half_size`".into(),
-            ));
-        }
-        Ok(())
-    }
+    Ok(values)
 }

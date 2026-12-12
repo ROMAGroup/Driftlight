@@ -1,16 +1,46 @@
 # Driftlight tuning. Loaded at start; change values here, not in code.
-# Units are per second unless noted. Flat `key = number` lines only.
+# Distances in tiles, times in ticks (60 per second), speeds in tiles per
+# tick. Every key is required; src/tuning.rs lists the allowed ranges.
 
-arena_half_size = 40.0   # world units from the centre to each edge
-thrust = 18.0            # acceleration from a full nudge
-drag = 0.6               # fraction of speed lost per second
-max_speed = 22.0
-player_radius = 0.8
+gravity = 0.018
+max_fall = 0.45
+run_speed = 0.16
+ground_accel = 0.03
+air_accel = 0.015
+jump_speed = 0.36
+jumps = 2
+fighter_width = 0.8
+fighter_height = 1.8
 
-light_start = 10.0
-light_max = 30.0
-light_decay = 1.0        # light lost per second
-spark_light = 2.5        # light gained per spark
+light_startup = 4
+light_active = 3
+light_recovery = 8
+light_damage = 6
+light_knockback = 0.12
+light_reach = 0.9
 
-spark_count = 12         # sparks on the field at once
-spark_radius = 0.6
+heavy_startup = 14
+heavy_active = 4
+heavy_recovery = 20
+heavy_damage = 14
+heavy_knockback = 0.22
+heavy_reach = 1.3
+
+knockback_growth = 2.5
+max_knockback = 0.9
+launch_lift = 0.45
+hitstun_per_speed = 60
+launch_drag = 0.02
+
+dodge_ticks = 14
+dodge_cooldown = 30
+dodge_speed = 0.22
+
+build_cooldown = 8
+max_blocks = 20
+start_blocks = 4
+
+stocks = 3
+blast_margin = 8
+respawn_ticks = 90
+respawn_invulnerable = 90

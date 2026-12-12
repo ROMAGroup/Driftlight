@@ -2,37 +2,52 @@
 
 How Driftlight's systems work and why.
 
-## Simulation
-- `src/sim.rs` holds every rule. It has no window, clock, GPU or audio and
-  advances only on `World::step`, at a fixed 60 ticks per second.
-- One tick, in order: add thrust from the nudge, apply drag, clamp to
-  `max_speed`, move, stop at the walls, collect touched sparks (each adds
-  `spark_light`, capped at `light_max`, and is replaced by a new random
-  spark), then lose `light_decay`. Light at zero ends the run.
-- All randomness comes from one seeded `Rng` in `World`. Same seed and same
-  inputs give the same run, checked by `World::fingerprint` in the tests.
-  Floats are plain IEEE `f32` add, multiply, divide and square root, which
-  give the same results on every desktop platform; no `sin`, `cos` or
-  fused multiply-add in the rules until that is checked across platforms.
+## Rules (`src/world.rs`)
+- Headless and deterministic: no window, clock, GPU, audio or threads.
+  The world advances only on `World::step`, at 60 ticks per second, with
+  one `Input` per fighter. Same inputs, same match: `World::fingerprint`
+  checks it in the tests. Floats use only IEEE add, subtract, multiply,
+  divide and square root, which give the same bits on every desktop
+  platform; no `sin`, `cos` or fused multiply-add in rules until that is
+  checked across platforms.
+- Inputs are buttons held. A press is held-now and not-held-last-tick, so
+  holding a button acts once.
+- Each tick: every fighter acts and moves in turn; then every live attack
+  is tested against positions after movement and all hits land together,
+  so player order gives no advantage; then the blast zone is checked.
+- Movement: x first, then y, against the tile grid. Every speed is capped
+  under one tile per tick (tuning ranges), so a move can only enter the
+  next column or row and never tunnels through a tile.
+- Attacks have startup, active and recovery ticks, a reach in front of
+  the body, and hit at most once. Launch speed is
+  `knockback * (1 + growth * damage / 100)`, capped by `max_knockback`,
+  so more damage means further launches; hitstun scales with speed.
+- Dodge: a burst of speed and a window where nothing hits.
+- Dig and place aim beside the fighter, or above/below with up/down.
+  Dirt can be dug and placed; stone can't. Nobody can place a block inside
+  a fighter.
+- Leaving the arena by more than `blast_margin` loses a life. The last
+  life lost ends the match.
 
-## Tuning
-- Every gameplay number is in `data/tuning.toml`, loaded at start. The
-  format is flat `key = number` lines (a subset of TOML), parsed by
-  `src/tuning.rs` with no crate. Every key is required, unknown or repeated
-  keys are errors, and values are range-checked.
+## Data (`data/`)
+- `tuning.toml`: every gameplay number, flat `key = number` lines (a
+  subset of TOML) parsed by `src/tuning.rs` with no crate. The list of
+  keys, ranges and meanings is declared once, in `src/tuning.rs`.
+- `arena.txt`: the map. `.` empty, `#` dirt, `=` stone, `1` `2` spawns.
 
-## Engine layer
-- The game owns a thin layer between the rules and whatever draws the
-  window, reads input and plays sound. Only that layer knows the engine,
-  so the engine can change without touching rules or data. Which engine is
-  the studio lead's call (About's decisions.md); until then there is no
-  window.
+## Bot (`src/bot.rs`)
+- Sees only what a player sees, with its own seeded random choices.
+  Walks at the rival, attacks in reach, sometimes dodges, digs or jumps
+  past walls, and heads back when off the stage. It is for tests and solo
+  play, not a hard opponent. Known gap: on some seeds two bots stall
+  without a result.
 
-## Bot
-- `seek_nearest` nudges toward the nearest spark, aiming ahead of its own
-  drift. It drives the headless run and the core-loop smoke test. With the
-  current tuning it never runs out of light in 120 s, so the tuning is too
-  generous for a skilled player; balance waits for a playable build.
+## Engine (next)
+- The game's own small 2D engine, in this repo (studio lead,
+  2026-12-12): window, pixel buffer, fixed-step loop, input, drawing. It
+  reads the rules' state and never changes rules. OS libraries for the
+  window are fine; no third-party game engine. Later it can be lifted
+  into ROMA's real engine.
 
 ## Budgets
-Frame-time and memory budgets are set once the engine and window exist.
+Frame-time and memory budgets are set once the engine draws frames.

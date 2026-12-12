@@ -1,12 +1,12 @@
-//! Headless run: plays one seeded run with the seek bot and prints a
-//! summary. There is no window yet; see AGENTS.md "Status".
+//! Headless match: two bots play one match and a summary is printed. There
+//! is no window yet; see AGENTS.md "Status".
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use driftlight::{Phase, TICKS_PER_SECOND, Tuning, World, seek_nearest};
+use driftlight::{Bot, Outcome, TICKS_PER_SECOND, World, load_data};
 
-const USAGE: &str = "usage: driftlight [--seed N] [--seconds N] [--tuning PATH]";
+const USAGE: &str = "usage: driftlight [--seed N] [--seconds N] [--root DIR]";
 
 fn main() -> ExitCode {
     match run() {
@@ -18,25 +18,28 @@ fn main() -> ExitCode {
     }
 }
 
+fn number(args: &mut impl Iterator<Item = String>, name: &str) -> Result<u64, String> {
+    args.next()
+        .ok_or(format!("{name} needs a value. {USAGE}"))?
+        .parse()
+        .map_err(|_| format!("{name} must be a whole number. {USAGE}"))
+}
+
 fn run() -> Result<(), String> {
     let mut seed: u64 = 1;
-    let mut seconds: u64 = 120;
-    let mut tuning_path = PathBuf::from("data/tuning.toml");
+    let mut seconds: u64 = 300;
+    let mut root = PathBuf::from(".");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
-        let mut value = |name: &str| args.next().ok_or(format!("{name} needs a value. {USAGE}"));
         match arg.as_str() {
-            "--seed" => {
-                seed = value("--seed")?
-                    .parse()
-                    .map_err(|_| format!("--seed must be a whole number. {USAGE}"))?
+            "--seed" => seed = number(&mut args, "--seed")?,
+            "--seconds" => seconds = number(&mut args, "--seconds")?,
+            "--root" => {
+                root = PathBuf::from(
+                    args.next()
+                        .ok_or(format!("--root needs a value. {USAGE}"))?,
+                )
             }
-            "--seconds" => {
-                seconds = value("--seconds")?
-                    .parse()
-                    .map_err(|_| format!("--seconds must be a whole number. {USAGE}"))?
-            }
-            "--tuning" => tuning_path = PathBuf::from(value("--tuning")?),
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return Ok(());
@@ -45,22 +48,37 @@ fn run() -> Result<(), String> {
         }
     }
 
-    let tuning = Tuning::load(&tuning_path).map_err(|e| e.to_string())?;
-    let mut world = World::new(tuning, seed);
+    let (tuning, arena) = load_data(&root).map_err(|e| e.to_string())?;
+    let mut world = World::new(tuning, arena);
+    let mut bots = [Bot::new(0, seed), Bot::new(1, seed.wrapping_add(1))];
+    let (mut hits, mut dug, mut placed) = (0, 0, 0);
     let max_ticks = seconds.saturating_mul(u64::from(TICKS_PER_SECOND));
-    while world.tick < max_ticks && world.phase == Phase::Running {
-        let input = seek_nearest(&world);
-        world.step(input);
+    while world.tick < max_ticks && world.outcome == Outcome::Playing {
+        let inputs = [bots[0].think(&world), bots[1].think(&world)];
+        world.step(inputs);
+        for e in &world.events {
+            match e {
+                driftlight::Event::Hit { .. } => hits += 1,
+                driftlight::Event::Dug(..) => dug += 1,
+                driftlight::Event::Placed(..) => placed += 1,
+                driftlight::Event::KnockedOut(_) => {}
+            }
+        }
     }
-    let survived = world.tick as f64 / f64::from(TICKS_PER_SECOND);
-    let ended = match world.phase {
-        Phase::Running => "time limit",
-        Phase::Dark => "light ran out",
+    let secs = world.tick as f64 / f64::from(TICKS_PER_SECOND);
+    let result = match world.outcome {
+        Outcome::Playing => "time limit".to_string(),
+        Outcome::Over(Some(w)) => format!("player {} won", w + 1),
+        Outcome::Over(None) => "draw".to_string(),
     };
+    let lives: Vec<String> = world
+        .fighters
+        .iter()
+        .map(|f| f.stocks.to_string())
+        .collect();
     println!(
-        "seed {seed}: {} sparks, survived {survived:.1}s ({ended}), light {:.2}, fingerprint {:016x}",
-        world.collected,
-        world.light,
+        "seed {seed}: {result} after {secs:.1}s, lives {}, {hits} hits, {dug} dug, {placed} placed, fingerprint {:016x}",
+        lives.join("-"),
         world.fingerprint()
     );
     Ok(())

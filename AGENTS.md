@@ -1,9 +1,10 @@
 # Driftlight
 
-ROMA's first game, a small prototype (working title): a light that drifts
-on momentum and must catch sparks before it goes dark. Public brief:
-[GAME.md](GAME.md). Its main job is to give ROMA's tools a real game to
-build, test and measure.
+ROMA's first game (working title): a fast 2D fighting game on an arena of
+blocks you dig and build mid-fight. Public brief: [GAME.md](GAME.md). Built
+to production quality so ROMA's tools and agents learn from it before the
+studio's first real game: when something here goes wrong, fix the cause in
+the handbook, AgentEvals or the tool too, not only here.
 
 Org context: read https://github.com/ROMAGroup/About/blob/main/AGENTS.md first.
 How to work: follow https://github.com/ROMAGroup/DevelopmentHandbook/blob/main/AGENTS.md,
@@ -14,21 +15,21 @@ This file is the single source of truth for agent instructions in this repo.
 `CLAUDE.md` and `GEMINI.md` only import it. Edit this file, never those two.
 
 ## Status
-Milestone 1, core loop, headless only. The rules run, are tested and
-replay exactly; a bot (`seek_nearest`) plays them. No window, so nothing is
-playable by a person yet and nothing has been playtested.
+First playable slice, rules only. The rules run headless, are tested and
+replay exactly; two bots (`src/bot.rs`) play full matches. No window yet,
+so no person has played it. Next: the engine (window, drawing, input).
 
 ## Engine and languages
-Not chosen yet: `TODO(lead)`, recorded in About's decisions.md when made.
-Until then the game is plain Rust (stable, edition 2024) with no engine
-and no dependencies. Whatever engine comes goes behind a thin layer the game
-owns (docs/design.md); the rules in `src/sim.rs` never import it.
-Formatter `cargo fmt`, linter `cargo clippy`.
+Its own small 2D engine in this repo, no third-party game engine (studio
+lead, 2026-12-12; About's decisions.md). OS-level crates for the window
+are fine, named in the PR with why. The engine reads the rules' state and
+never changes it; rules never import the engine. Rust stable, edition
+2024. Formatter `cargo fmt`, linter `cargo clippy`.
 
 ## Build, run and test
 ```sh
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
-cargo run -- --seed 1 --seconds 120   # headless run, prints a summary line
+cargo run -- --seed 1   # headless bot-vs-bot match, prints a summary line
 ```
 Local and interaction testing: nothing to try by hand until there is a
 window.
@@ -37,17 +38,19 @@ window.
 | Path | What goes there |
 |------|-----------------|
 | `GAME.md` | Public brief: pitch, pillars, what it is not, status. |
-| `src/sim.rs` | Every rule and all game state. Headless, deterministic. |
-| `src/tuning.rs` | Loads and checks `data/tuning.toml`. |
-| `src/main.rs` | Headless run with the bot. |
-| `data/tuning.toml` | Every gameplay number. |
+| `src/world.rs` | Every rule and all match state. Headless, deterministic. |
+| `src/arena.rs` | The tile grid and map loading. |
+| `src/bot.rs` | The bot that plays a fighter. |
+| `src/tuning.rs` | Loads and checks `data/tuning.toml`; lists every key and range. |
+| `src/main.rs` | Headless bot-vs-bot match. |
+| `data/` | `tuning.toml` (every gameplay number), `arena.txt` (the map). |
 | `assets/` | Exported assets and `CREDITS.md`. None yet. |
 | `tests/` | Headless rule, replay and tuning tests. |
 | `docs/design.md` | How the systems work and why. |
 
 ## Game-specific rules
-- **Rules stay deterministic.** All randomness goes through `World`'s
-  `Rng`; no clock, thread or hash-map order in `src/sim.rs`; no `sin`,
+- **Rules stay deterministic.** Randomness only from a seeded `Rng`; no
+  clock, thread or hash-map order in the rules; no `sin`,
   `cos` or fused multiply-add in rules until checked across platforms.
   Why: replays and the replay test depend on it.
 - **Every gameplay number is in `data/tuning.toml`**, required and
