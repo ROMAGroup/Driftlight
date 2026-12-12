@@ -30,6 +30,8 @@ const BAR: Rgb = rgb(10, 10, 20);
 const BAR_EDGE: Rgb = rgb(44, 44, 70);
 const OUTLINE: Rgb = rgb(8, 8, 16);
 const WARN: Rgb = rgb(255, 230, 120);
+/// More lives than this show as one pip and a count, so the sides never meet.
+const MAX_PIPS: i32 = 5;
 const COLORS: [Rgb; FIGHTERS] = [rgb(240, 132, 60), rgb(70, 200, 190)];
 const LIGHT_COLORS: [Rgb; FIGHTERS] = [rgb(255, 196, 140), rgb(170, 245, 236)];
 /// Damage colour stops: white when fresh, through yellow and orange, to red
@@ -137,7 +139,7 @@ fn draw_fighter(world: &World, canvas: &mut Canvas, i: usize) {
     let (bw, bh) = (px(max.x) - px(min.x), px(max.y) - px(min.y));
 
     let (cw, ch) = (canvas.width() as i32, canvas.height() as i32);
-    if x + bw < 0 || x > cw || y + bh < HUD || y > ch {
+    if x + bw <= 0 || x >= cw || y + bh <= HUD || y >= ch {
         draw_offscreen(canvas, i, x + bw / 2, y + bh / 2);
         return;
     }
@@ -156,7 +158,9 @@ fn draw_fighter(world: &World, canvas: &mut Canvas, i: usize) {
     // Name tag over the head: who is who without reading the bar.
     let tag = format!("P{}", i + 1);
     let tw = Canvas::text_width(&tag, 1) - 1;
-    canvas.text(x + (bw - tw) / 2, y - 10, &tag, COLORS[i], 1);
+    // Under the feet when the head is against the status bar.
+    let tag_y = if y - 10 > HUD { y - 10 } else { y + bh + 3 };
+    canvas.text(x + (bw - tw) / 2, tag_y, &tag, COLORS[i], 1);
 
     if let Action::Attacking { attack, tick, .. } = f.action {
         let (startup, active, reach) = match attack {
@@ -238,16 +242,30 @@ fn draw_hud(world: &World, canvas: &mut Canvas) {
         let dw = Canvas::text_width(&damage, 2) - 2;
         canvas.text(at(10, dw), 16, &damage, damage_color(f.damage), 2);
 
-        // Lives as pips: filled for lives left, hollow for lives lost.
-        // Clear of the widest damage ("180%" at scale 2 ends at 56).
-        let pips_x = 62;
-        for k in 0..max_lives {
-            let px = at(pips_x + k * 10, 7);
-            if k < f.stocks as i32 {
-                canvas.fill_rect(px, 7, 7, 7, color);
-            } else {
-                canvas.outline_rect(px, 7, 7, 7, FAINT);
+        // Lives and blocks sit right of the damage, however wide it gets
+        // (62 px fits up to "999%").
+        let pips_x = 62.max(10 + dw + 8);
+        if max_lives <= MAX_PIPS {
+            // Lives as pips: filled for lives left, hollow for lives lost.
+            for k in 0..max_lives {
+                let px = at(pips_x + k * 10, 7);
+                if k < f.stocks as i32 {
+                    canvas.fill_rect(px, 7, 7, 7, color);
+                } else {
+                    canvas.outline_rect(px, 7, 7, 7, FAINT);
+                }
             }
+        } else {
+            // Too many to show one by one: a pip and the count.
+            let count = format!("X{}", f.stocks);
+            let cw = Canvas::text_width(&count, 1) - 1;
+            canvas.fill_rect(at(pips_x, 7), 7, 7, 7, color);
+            let tx = if right {
+                at(pips_x, 7) - 4 - cw
+            } else {
+                pips_x + 11
+            };
+            canvas.text(tx, 7, &count, TEXT, 1);
         }
         // Blocks carried: a small block and the count.
         let count = format!("{}", f.blocks);
