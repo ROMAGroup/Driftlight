@@ -38,5 +38,5 @@ loses a life; best of three. Dig blocks to carry them and place them as
 cover or bridges.
 
 ## Status
-The slice's rules run headless and are tested; two bots play full
-matches. No window yet, so no person has played it.
+The slice is playable in a window, against the bot or two players on one
+keyboard, with shapes and colours only. Not yet playtested by a person.

@@ -20,9 +20,9 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
-      - run: cargo run -- --seed 1 --seconds 120
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo run --bin headless -- --seed 1 --shot target/frame.ppm
       - name: Report to Dashboard
         if: ${{ !cancelled() && vars.DASHBOARD_URL != '' }}
         uses: ROMAGroup/Dashboard/report-action@main

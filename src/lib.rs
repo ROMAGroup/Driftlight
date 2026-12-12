@@ -1,15 +1,18 @@
 //! Driftlight: ROMA's first game, a 2D skill-based fighter where the arena
 //! is made of blocks you can dig and build mid-fight.
 //!
-//! This crate is the rules: headless and deterministic, so they run in
-//! tests and CI. The window, drawing, input and sound come from the game's
-//! own small engine, which only reads the rules' state.
+//! The rules (`world`, `arena`, `tuning`, `math`) are headless and
+//! deterministic, so they run in tests and CI, and never import the engine.
+//! `render` and `controls` connect them to the game's own small engine
+//! (the `engine` crate), reading the rules' state and never changing it.
 
 #![forbid(unsafe_code)]
 
 pub mod arena;
 pub mod bot;
+pub mod controls;
 pub mod math;
+pub mod render;
 pub mod tuning;
 pub mod world;
 

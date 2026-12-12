@@ -1,0 +1,17 @@
+[package]
+name = "engine"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license-file = "../LICENSE"
+publish = false
+description = "Driftlight's own small 2D engine: window, pixel canvas, fixed-step loop, keyboard."
+
+[dependencies]
+# OS window and events, every desktop platform. Not a game engine.
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
+# Puts a CPU pixel buffer on that window, no GPU API needed.
+softbuffer = { version = "0.4", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+
+[lints.rust]
+unsafe_code = "forbid"
