@@ -17,7 +17,8 @@ How Driftlight's systems work and why.
   so player order gives no advantage; then the blast zone is checked.
 - Movement: x first, then y, against the tile grid. Every speed is capped
   under one tile per tick (tuning ranges), so a move can only enter the
-  next column or row and never tunnels through a tile.
+  next column or row and never tunnels through a tile. Overlaps under
+  `arena::TOUCH` (rounding when snapping flush to a wall) count as touching.
 - Attacks have startup, active and recovery ticks, a reach in front of
   the body, and hit at most once. Launch speed is
   `knockback * (1 + growth * damage / 100)`, capped by `max_knockback`,
