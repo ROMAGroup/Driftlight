@@ -3,6 +3,10 @@
 use crate::math::{Vec2, ceil, floor};
 use crate::tuning::DataError;
 
+/// Overlaps smaller than this, in tiles, are float rounding, not contact.
+/// Well above an `f32` step at the largest coordinates a map allows.
+pub const TOUCH: f32 = 1.0e-3;
+
 /// One cell of the arena.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tile {
@@ -139,10 +143,13 @@ impl Arena {
         (x < self.width && y < self.height).then(|| y * self.width + x)
     }
 
-    /// Whether any solid tile overlaps the box `[min, max)`.
+    /// Whether any solid tile overlaps the box `[min, max)` by more than
+    /// [`TOUCH`]. A box snapped flush against a tile is built as
+    /// `edge ± half width ∓ half width`, which can round a hair into the
+    /// tile; that must still count as touching, not overlapping.
     pub fn solid_in(&self, min: Vec2, max: Vec2) -> bool {
-        let (x0, x1) = (floor(min.x), ceil(max.x));
-        let (y0, y1) = (floor(min.y), ceil(max.y));
+        let (x0, x1) = (floor(min.x + TOUCH), ceil(max.x - TOUCH));
+        let (y0, y1) = (floor(min.y + TOUCH), ceil(max.y - TOUCH));
         (y0..y1).any(|y| (x0..x1).any(|x| self.get(x, y).solid()))
     }
 }
