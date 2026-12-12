@@ -256,6 +256,16 @@ impl World {
             if f.respawn == 0 {
                 f.pos = self.arena.spawns[i];
                 f.invulnerable = t.respawn_invulnerable as u32;
+                // Dirt placed on the spawn while the fighter was away is
+                // cleared, so nobody comes back inside a block.
+                let (min, max) = body(&t, f);
+                for y in floor(min.y)..ceil(max.y) {
+                    for x in floor(min.x)..ceil(max.x) {
+                        if self.arena.get(x, y) == Tile::Dirt {
+                            self.arena.set(x, y, Tile::Empty);
+                        }
+                    }
+                }
             }
             return;
         }
@@ -424,18 +434,13 @@ impl World {
         }
     }
 
-    /// Whether a cell overlaps a fighter in play, or a spawn's body, where
-    /// a fighter will come back: a block there would bury it on respawn.
     fn cell_has_fighter(&self, x: i32, y: i32) -> bool {
-        let overlaps = |(min, max): (Vec2, Vec2)| {
-            floor(min.x) <= x && x < ceil(max.x) && floor(min.y) <= y && y < ceil(max.y)
-        };
         (0..FIGHTERS).any(|j| {
-            let at_spawn = Fighter {
-                pos: self.arena.spawns[j],
-                ..self.fighters[j].clone()
-            };
-            overlaps(body(&self.tuning, &at_spawn)) || (self.in_play(j) && overlaps(self.body(j)))
+            if !self.in_play(j) {
+                return false;
+            }
+            let (min, max) = self.body(j);
+            floor(min.x) <= x && x < ceil(max.x) && floor(min.y) <= y && y < ceil(max.y)
         })
     }
 
@@ -536,7 +541,9 @@ impl World {
     }
 
     /// A fingerprint of the state, for replay checks. Equal matches give
-    /// equal fingerprints; it is not a security hash.
+    /// equal fingerprints; it is not a security hash. It covers every field
+    /// that changes during a match, so two runs that drift apart in any of
+    /// them (not only position) differ here on the tick they drift.
     pub fn fingerprint(&self) -> u64 {
         let mut h: u64 = 0xCBF2_9CE4_8422_2325;
         let mut mix = |bits: u64| {
@@ -546,12 +553,49 @@ impl World {
             }
         };
         mix(self.tick);
+        mix(match self.outcome {
+            Outcome::Playing => 0,
+            Outcome::Over(None) => 1,
+            Outcome::Over(Some(i)) => 2 + i as u64,
+        });
         for f in &self.fighters {
             for v in [f.pos.x, f.pos.y, f.vel.x, f.vel.y, f.damage] {
                 mix(u64::from(v.to_bits()));
             }
-            for n in [f.stocks, f.blocks, f.hitstun, f.respawn, f.jumps_used] {
+            for n in [
+                f.stocks,
+                f.blocks,
+                f.hitstun,
+                f.respawn,
+                f.jumps_used,
+                f.invulnerable,
+                f.dodge_cooldown,
+                f.build_cooldown,
+            ] {
                 mix(u64::from(n));
+            }
+            let (kind, attack, tick, landed) = match f.action {
+                Action::Idle => (0, 0, 0, false),
+                Action::Attacking {
+                    attack,
+                    tick,
+                    landed,
+                } => (1, attack as u64, tick, landed),
+                Action::Dodging { tick } => (2, 0, tick, false),
+            };
+            mix(kind);
+            mix(attack);
+            mix(u64::from(tick));
+            mix(u64::from(landed));
+            mix(f.facing as u64);
+            mix(u64::from(f.on_ground));
+            mix(u64::from(f.out));
+            let i = f.last_input;
+            mix(i.x as u64);
+            for b in [
+                i.up, i.down, i.jump, i.light, i.heavy, i.dodge, i.dig, i.place,
+            ] {
+                mix(u64::from(b));
             }
         }
         for y in 0..self.arena.height() as i32 {

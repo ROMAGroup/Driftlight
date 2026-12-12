@@ -17,4 +17,4 @@ unsafe_code = "forbid"
 debug = 1
 
 [workspace]
-members = ["engine"]
+members = ["engine", "playtest"]
