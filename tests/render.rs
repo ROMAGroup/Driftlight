@@ -312,3 +312,38 @@ fn a_fighter_just_past_the_right_edge_gets_an_arrow() {
         .count();
     assert!(arrow > 50, "arrow and tag at the right edge: {arrow}");
 }
+
+#[test]
+fn name_tags_of_overlapping_fighters_do_not_collide() {
+    // Seen in the real window: fighters standing together drew "P2P1" with
+    // the tags touching or covering each other.
+    let mut w = world();
+    for _ in 0..60 {
+        w.step([Input::default(); 2]);
+    }
+    w.fighters[1].pos = w.fighters[0].pos;
+    let c = frame(&w);
+    let (min, max) = w.body(0);
+    let px = |v: f32| (v * render::TILE as f32).round() as i32;
+    let body = |x: i32, y: i32| {
+        px(min.x) - 1 <= x
+            && x <= px(max.x)
+            && px(min.y) + render::HUD - 1 <= y
+            && y <= px(max.y) + render::HUD
+    };
+    let tag_box = |color: u32| {
+        let pts: Vec<(i32, i32)> = (render::HUD..c.height() as i32)
+            .flat_map(|y| (0..c.width() as i32).map(move |x| (x, y)))
+            .filter(|&(x, y)| !body(x, y) && c.get(x, y) == Some(color))
+            .collect();
+        assert!(pts.len() > 10, "tag {color:06x} visible: {} px", pts.len());
+        let ys: Vec<i32> = pts.iter().map(|p| p.1).collect();
+        (*ys.iter().min().unwrap(), *ys.iter().max().unwrap())
+    };
+    let (a0, a1) = tag_box(engine::rgb(240, 132, 60));
+    let (b0, b1) = tag_box(engine::rgb(70, 200, 190));
+    assert!(
+        a1 < b0 || b1 < a0,
+        "tags stacked, not side by side: P1 rows {a0}-{a1}, P2 rows {b0}-{b1}"
+    );
+}

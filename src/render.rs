@@ -87,6 +87,7 @@ pub fn draw(world: &World, canvas: &mut Canvas) {
     for i in 0..FIGHTERS {
         draw_fighter(world, canvas, i);
     }
+    draw_tags(world, canvas);
     draw_hud(world, canvas);
     if let Outcome::Over(winner) = world.outcome {
         draw_result(world, canvas, winner);
@@ -155,12 +156,6 @@ fn draw_fighter(world: &World, canvas: &mut Canvas, i: usize) {
     // Eye on the facing side.
     let eye_x = if f.facing > 0 { x + bw - 5 } else { x + 2 };
     canvas.fill_rect(eye_x, y + 5, 3, 3, OUTLINE);
-    // Name tag over the head: who is who without reading the bar.
-    let tag = format!("P{}", i + 1);
-    let tw = Canvas::text_width(&tag, 1) - 1;
-    // Under the feet when the head is against the status bar.
-    let tag_y = if y - 10 > HUD { y - 10 } else { y + bh + 3 };
-    canvas.text(x + (bw - tw) / 2, tag_y, &tag, COLORS[i], 1);
 
     if let Action::Attacking { attack, tick, .. } = f.action {
         let (startup, active, reach) = match attack {
@@ -180,6 +175,42 @@ fn draw_fighter(world: &World, canvas: &mut Canvas, i: usize) {
     }
     if let Action::Dodging { .. } = f.action {
         canvas.outline_rect(x - 3, y - 3, bw + 6, bh + 6, TEXT);
+    }
+}
+
+/// Name tags over the heads: who is who without reading the bar. Under the
+/// feet when a head is against the status bar; when two tags would touch
+/// (fighters standing together), the second moves one row further out.
+fn draw_tags(world: &World, canvas: &mut Canvas) {
+    let (cw, ch) = (canvas.width() as i32, canvas.height() as i32);
+    let mut placed: Vec<(i32, i32, i32)> = Vec::new(); // x, y, width
+    for (i, color) in COLORS.iter().enumerate() {
+        if !world.in_play(i) {
+            continue;
+        }
+        let (min, max) = world.body(i);
+        let (x, y) = (px(min.x), px(min.y) + HUD);
+        let (bw, bh) = (px(max.x) - px(min.x), px(max.y) - px(min.y));
+        if x + bw <= 0 || x >= cw || y + bh <= HUD || y >= ch {
+            continue; // the off-screen arrow carries the name
+        }
+        let tag = format!("P{}", i + 1);
+        let tw = Canvas::text_width(&tag, 1) - 1;
+        let tx = x + (bw - tw) / 2;
+        let above = y - 10 > HUD;
+        let mut ty = if above { y - 10 } else { y + bh + 3 };
+        let step = if above { -9 } else { 9 };
+        while placed
+            .iter()
+            .any(|&(px0, py0, pw)| tx < px0 + pw + 2 && px0 < tx + tw + 2 && (ty - py0).abs() < 9)
+        {
+            ty += step;
+        }
+        if above && ty <= HUD {
+            ty = y + bh + 3; // no room above: under the feet
+        }
+        placed.push((tx, ty, tw));
+        canvas.text(tx, ty, &tag, *color, 1);
     }
 }
 
