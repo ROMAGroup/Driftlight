@@ -208,3 +208,107 @@ fn the_result_panel_dims_the_arena_and_sits_in_its_middle() {
     let (l, r) = (xs[0], after.width() as i32 - 1 - xs[xs.len() - 1]);
     assert!((l - r).abs() <= 1, "centred: {l} px left, {r} px right");
 }
+
+/// Pixels of `color` in the status bar, as (count, leftmost x, rightmost x).
+fn in_bar(c: &Canvas, color: u32) -> (usize, i32, i32) {
+    let (mut n, mut lo, mut hi) = (0, i32::MAX, i32::MIN);
+    for y in 0..render::HUD - 1 {
+        for x in 0..c.width() as i32 {
+            if c.get(x, y) == Some(color) {
+                n += 1;
+                lo = lo.min(x);
+                hi = hi.max(x);
+            }
+        }
+    }
+    (n, lo, hi)
+}
+
+#[test]
+fn many_lives_never_collide_or_leave_the_bar() {
+    // Review finding: 20+ lives drew P2's pips over P1's (tuning allows 99).
+    let (mut t, a) = load_data(Path::new(env!("CARGO_MANIFEST_DIR"))).expect("data");
+    for lives in [3.0, 20.0, 99.0] {
+        t.stocks = lives;
+        let c = frame(&World::new(t.clone(), a.clone()));
+        let (n1, _, right1) = in_bar(&c, engine::rgb(240, 132, 60));
+        let (n2, left2, _) = in_bar(&c, engine::rgb(70, 200, 190));
+        assert!(n1 > 0 && n2 > 0, "{lives} lives: both sides drawn");
+        assert!(
+            right1 < left2,
+            "{lives} lives: P1 ends at {right1}, P2 starts at {left2}"
+        );
+    }
+}
+
+#[test]
+fn huge_damage_is_drawn_whole() {
+    // Review finding: "1000%" ran under the block icon.
+    let mut w = world();
+    w.fighters[0].damage = 1234.0;
+    let c = frame(&w);
+    let color = render::damage_color(1234.0);
+    let mut alone = Canvas::new(200, 40);
+    alone.text(0, 0, "1234%", color, 2);
+    let want = alone.pixels().iter().filter(|&&p| p == color).count();
+    let (got, _, _) = in_bar(&c, color);
+    assert!(got >= want, "all {want} damage pixels visible, got {got}");
+}
+
+#[test]
+fn damage_is_drawn_at_double_size() {
+    // Review finding: no test noticed the damage text shrinking to scale 1.
+    let mut w = world();
+    w.fighters[0].damage = 88.0;
+    let c = frame(&w);
+    let color = render::damage_color(88.0);
+    let rows = (0..render::HUD)
+        .filter(|&y| (0..c.width() as i32 / 2).any(|x| c.get(x, y) == Some(color)))
+        .count();
+    assert_eq!(rows, 14, "7-pixel font at scale 2");
+}
+
+#[test]
+fn name_tags_stay_visible_at_the_top_of_the_arena() {
+    // Review finding: the tag was drawn under the status bar and vanished.
+    let mut w = world();
+    for _ in 0..60 {
+        w.step([Input::default(); 2]);
+    }
+    let h = w.tuning().fighter_height;
+    w.fighters[0].pos.y = h + 0.1; // head just below the bar
+    let c = frame(&w);
+    let orange = engine::rgb(240, 132, 60);
+    // Orange outside the fighter's body box is the tag (the body is
+    // orange too, and nothing else orange is drawn in the arena).
+    let (min, max) = w.body(0);
+    let px = |v: f32| (v * render::TILE as f32).round() as i32;
+    let (bx0, bx1) = (px(min.x) - 1, px(max.x) + 1);
+    let (by0, by1) = (px(min.y) + render::HUD - 1, px(max.y) + render::HUD + 1);
+    let tag = (render::HUD..c.height() as i32)
+        .flat_map(|y| (0..c.width() as i32).map(move |x| (x, y)))
+        .filter(|&(x, y)| !(bx0 <= x && x < bx1 && by0 <= y && y < by1))
+        .filter(|&(x, y)| c.get(x, y) == Some(orange))
+        .count();
+    assert!(tag > 10, "P1's tag is visible in the arena: {tag} px");
+}
+
+#[test]
+fn a_fighter_just_past_the_right_edge_gets_an_arrow() {
+    // Review finding: strict comparisons left a fighter at exactly the edge
+    // invisible, with no arrow.
+    let mut w = world();
+    for _ in 0..60 {
+        w.step([Input::default(); 2]);
+    }
+    let width = w.arena.width() as f32;
+    w.fighters[1].pos.x = width + w.tuning().fighter_width / 2.0;
+    let c = frame(&w);
+    let teal = engine::rgb(70, 200, 190);
+    let cw = c.width() as i32;
+    let arrow = (render::HUD..c.height() as i32)
+        .flat_map(|y| (cw - 40..cw).map(move |x| (x, y)))
+        .filter(|&(x, y)| c.get(x, y) == Some(teal))
+        .count();
+    assert!(arrow > 50, "arrow and tag at the right edge: {arrow}");
+}
