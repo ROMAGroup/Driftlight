@@ -75,11 +75,24 @@ How Driftlight's systems work and why.
   when frame time says so.
 
 ## Look (`src/render.rs`)
-- 16 pixels per tile, a 28-pixel status bar on top. Players are orange
-  and teal, also told apart by side and label, not colour alone.
-- Every attack shows a thin yellow warning line where it will land during
-  startup, then the live hit; a hit fighter flashes light; invulnerable
-  fighters blink; a fighter off screen shows a marker at the edge.
+- 16 pixels per tile, a 40-pixel status bar on top. Players are orange
+  and teal, also told apart by side, a `P1`/`P2` tag over each head and
+  the bar's labels, not colour alone.
+- Status bar, mirrored per side from its outer edge: name, damage large
+  (scale 2) and coloured by danger (white, yellow, orange, red at 180%),
+  lives as pips (hollow when lost) and blocks carried as an icon and count.
+  Everything on the bar meets WCAG's 3:1 against it (`tests/render.rs`).
+- The sky is one smooth gradient (no seam); tiles show grout, lit top and
+  left faces and a shaded underside, and stone has flecks, so each block
+  reads as one you can dig or place.
+- Every attack shows a yellow warning line where it will land during
+  startup, then the outlined live hit; a hit fighter flashes light;
+  invulnerable fighters blink; a dodge shows a white outline. A fighter
+  off screen shows an arrow at the edge pointing at it, with its tag.
+- Match end: the arena dims, and a panel centred in it names the winner in
+  their colour, with lives left and the keys to restart or quit.
+- Checked by `tests/render.rs` and AgentEvals' frame check
+  (`python3 -m harness frame shot.ppm --hud 40`: seams, bar contrast).
 
 ## Budgets
 Frame-time and memory budgets: not set yet. Set them after the first
