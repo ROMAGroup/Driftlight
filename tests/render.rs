@@ -34,13 +34,26 @@ fn canvas_fits_the_arena_and_status_bar() {
     );
 }
 
+/// Pixels of `color` below the status bar, where the arena is drawn.
+fn count_in_arena(c: &Canvas, color: u32) -> usize {
+    c.pixels()[c.width() * render::HUD as usize..]
+        .iter()
+        .filter(|&&p| p == color)
+        .count()
+}
+
 #[test]
 fn both_fighters_are_drawn() {
+    // Counted below the status bar: the bar's labels use the same colours,
+    // so a whole-frame count passes with no fighter drawn at all.
     let c = frame(&world());
-    assert!(count(&c, engine::rgb(240, 132, 60)) > 50, "player 1");
     assert!(
-        count(&c, engine::rgb(70, 200, 190)) > 50,
-        "player 2 (also in the status bar)"
+        count_in_arena(&c, engine::rgb(240, 132, 60)) > 200,
+        "player 1"
+    );
+    assert!(
+        count_in_arena(&c, engine::rgb(70, 200, 190)) > 200,
+        "player 2"
     );
 }
 

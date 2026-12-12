@@ -389,6 +389,31 @@ fn bad_data_is_rejected_with_a_reason() {
 }
 
 #[test]
+fn fingerprint_covers_hidden_state() {
+    // Replays compare fingerprints, so state that moves nothing yet must
+    // still change it, or two runs can drift apart unseen.
+    let mut w = world();
+    settle(&mut w);
+    let base = w.fingerprint();
+    let changes: [fn(&mut World); 9] = [
+        |w| w.fighters[0].facing = -w.fighters[0].facing,
+        |w| w.fighters[0].invulnerable += 1,
+        |w| w.fighters[1].dodge_cooldown += 1,
+        |w| w.fighters[1].build_cooldown += 1,
+        |w| w.fighters[0].on_ground = !w.fighters[0].on_ground,
+        |w| w.fighters[0].action = Action::Dodging { tick: 3 },
+        |w| w.fighters[1].last_input.dig = true,
+        |w| w.fighters[1].out = true,
+        |w| w.outcome = Outcome::Over(Some(0)),
+    ];
+    for (n, change) in changes.iter().enumerate() {
+        let mut c = w.clone();
+        change(&mut c);
+        assert_ne!(c.fingerprint(), base, "change {n} must show");
+    }
+}
+
+#[test]
 fn holding_a_button_never_repeats_it() {
     // With nobody in reach, a held attack button must start one swing,
     // and a held jump one jump: the action needs a new press to repeat.
