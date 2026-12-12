@@ -387,3 +387,31 @@ fn bad_data_is_rejected_with_a_reason() {
         assert!(err.contains(want), "expected `{want}` in `{err}`");
     }
 }
+
+#[test]
+fn holding_a_button_never_repeats_it() {
+    // With nobody in reach, a held attack button must start one swing,
+    // and a held jump one jump: the action needs a new press to repeat.
+    let mut w = flat();
+    settle(&mut w);
+    let hold = Input {
+        light: true,
+        jump: true,
+        ..Input::default()
+    };
+    let mut swings = 0;
+    let mut jumps = 0;
+    for _ in 0..240 {
+        let before = w.fighters[0].clone();
+        w.step([hold, Input::default()]);
+        let f = &w.fighters[0];
+        if matches!(f.action, Action::Attacking { tick: 0, .. }) {
+            swings += 1;
+        }
+        if f.jumps_used > before.jumps_used {
+            jumps += 1;
+        }
+    }
+    assert_eq!(swings, 1, "a held light attack swung {swings} times");
+    assert_eq!(jumps, 1, "a held jump jumped {jumps} times");
+}
