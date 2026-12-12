@@ -1,0 +1,16 @@
+# Driftlight tuning. Loaded at start; change values here, not in code.
+# Units are per second unless noted. Flat `key = number` lines only.
+
+arena_half_size = 40.0   # world units from the centre to each edge
+thrust = 18.0            # acceleration from a full nudge
+drag = 0.6               # fraction of speed lost per second
+max_speed = 22.0
+player_radius = 0.8
+
+light_start = 10.0
+light_max = 30.0
+light_decay = 1.0        # light lost per second
+spark_light = 2.5        # light gained per spark
+
+spark_count = 12         # sparks on the field at once
+spark_radius = 0.6
