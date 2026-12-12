@@ -256,6 +256,16 @@ impl World {
             if f.respawn == 0 {
                 f.pos = self.arena.spawns[i];
                 f.invulnerable = t.respawn_invulnerable as u32;
+                // Dirt placed on the spawn while the fighter was away is
+                // cleared, so nobody comes back inside a block.
+                let (min, max) = body(&t, f);
+                for y in floor(min.y)..ceil(max.y) {
+                    for x in floor(min.x)..ceil(max.x) {
+                        if self.arena.get(x, y) == Tile::Dirt {
+                            self.arena.set(x, y, Tile::Empty);
+                        }
+                    }
+                }
             }
             return;
         }

@@ -496,3 +496,32 @@ fn holding_a_button_never_repeats_it() {
     assert_eq!(swings, 1, "a held light attack swung {swings} times");
     assert_eq!(jumps, 1, "a held jump jumped {jumps} times");
 }
+
+#[test]
+fn a_fighter_never_comes_back_inside_a_block() {
+    // While fighter 2 waits to respawn, fighter 1 stands beside the empty
+    // spawn and places a block where fighter 2's body will appear.
+    let mut w = flat();
+    settle(&mut w);
+    w.fighters[1].pos = Vec2::new(-100.0, 3.0);
+    w.step(idle());
+    assert!(!w.in_play(1));
+    let spawn = w.arena.spawns[1];
+    w.fighters[0].pos = Vec2::new(spawn.x - 1.0, spawn.y);
+    w.fighters[0].facing = 1;
+    let place = Input {
+        place: true,
+        ..Input::default()
+    };
+    w.step([place, Input::default()]);
+    for _ in 0..(w.tuning().respawn_ticks as u32 + 1) {
+        w.step(idle());
+    }
+    assert!(w.in_play(1));
+    let (min, max) = w.body(1);
+    assert!(
+        !w.arena.solid_in(min, max),
+        "fighter 2 came back inside a block at {:?}",
+        w.fighters[1].pos
+    );
+}
