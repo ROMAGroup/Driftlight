@@ -1,0 +1,389 @@
+//! Headless rule tests. They load the real data files, so a tuning or map
+//! change that breaks a rule fails here.
+
+use std::path::Path;
+
+use driftlight::{
+    Action, Arena, Bot, Event, Input, Outcome, TICKS_PER_SECOND, Tile, Tuning, Vec2, World,
+    load_data,
+};
+
+fn data() -> (Tuning, Arena) {
+    load_data(Path::new(env!("CARGO_MANIFEST_DIR"))).expect("data/ must load")
+}
+
+fn world() -> World {
+    let (t, a) = data();
+    World::new(t, a)
+}
+
+/// A flat test arena: stone floor on row 6, a dirt tile at (3, 5).
+fn flat() -> World {
+    let (t, _) = data();
+    let map = "\
+................
+................
+................
+................
+................
+...#.1......2...
+================
+";
+    World::new(t, Arena::parse(map).expect("test map"))
+}
+
+fn idle() -> [Input; 2] {
+    [Input::default(); 2]
+}
+
+fn settle(w: &mut World) {
+    for _ in 0..120 {
+        w.step(idle());
+    }
+}
+
+fn play(seed: u64, ticks: u64) -> World {
+    let mut w = world();
+    let mut bots = [Bot::new(0, seed), Bot::new(1, seed + 1)];
+    for _ in 0..ticks {
+        let inputs = [bots[0].think(&w), bots[1].think(&w)];
+        w.step(inputs);
+    }
+    w
+}
+
+#[test]
+fn data_files_load() {
+    let (t, a) = data();
+    assert_eq!(a.spawns.len(), 2);
+    assert!(t.max_knockback < 1.0 && t.max_fall < 1.0);
+}
+
+#[test]
+fn same_inputs_replay_exactly() {
+    let a = play(7, 4_000);
+    let b = play(7, 4_000);
+    assert_eq!(a, b);
+    assert_eq!(a.fingerprint(), b.fingerprint());
+    assert_ne!(play(8, 4_000).fingerprint(), a.fingerprint());
+}
+
+#[test]
+fn fighters_land_on_the_floor_and_stay_there() {
+    let mut w = flat();
+    settle(&mut w);
+    for f in &w.fighters {
+        assert!(f.on_ground);
+        assert_eq!(f.pos.y, 6.0, "feet rest exactly on the floor's top");
+    }
+    let before = w.clone();
+    w.step(idle());
+    assert_eq!(w.fighters, before.fighters, "standing still is stable");
+}
+
+#[test]
+fn jumps_are_limited_until_landing() {
+    let mut w = flat();
+    settle(&mut w);
+    let jumps = w.tuning().jumps as u32;
+    let press = Input {
+        jump: true,
+        ..Input::default()
+    };
+    for n in 1..=jumps + 1 {
+        w.step([press, Input::default()]);
+        let expected = n.min(jumps);
+        assert_eq!(w.fighters[0].jumps_used, expected);
+        w.step(idle()); // release
+    }
+    for _ in 0..240 {
+        w.step(idle());
+    }
+    assert!(w.fighters[0].on_ground);
+    assert_eq!(w.fighters[0].jumps_used, 0);
+}
+
+#[test]
+fn walls_stop_movement() {
+    let mut w = flat();
+    settle(&mut w);
+    let right = Input {
+        x: 1,
+        ..Input::default()
+    };
+    let left = Input {
+        x: -1,
+        ..Input::default()
+    };
+    // Fighter 1 walks left into the dirt tile at column 3.
+    for _ in 0..200 {
+        w.step([left, Input::default()]);
+    }
+    let half = w.tuning().fighter_width / 2.0;
+    assert_eq!(w.fighters[0].pos.x, 4.0 + half);
+    // Fighter 2 walks right off the edge and falls.
+    for _ in 0..200 {
+        w.step([Input::default(), right]);
+    }
+    assert!(!w.in_play(1) || w.fighters[1].pos.y > 6.0);
+}
+
+/// Puts the fighters `gap` tiles apart on the flat arena, 1 facing 2.
+fn face_off(gap: f32, damage: f32) -> World {
+    let mut w = flat();
+    settle(&mut w);
+    let width = w.tuning().fighter_width;
+    w.fighters[0].pos = Vec2::new(6.0, 6.0);
+    w.fighters[0].facing = 1;
+    w.fighters[1].pos = Vec2::new(6.0 + width + gap, 6.0);
+    w.fighters[1].damage = damage;
+    w
+}
+
+fn swing(w: &mut World, light: bool) -> Option<f32> {
+    let press = Input {
+        light,
+        heavy: !light,
+        ..Input::default()
+    };
+    w.step([press, Input::default()]);
+    for _ in 0..60 {
+        if let Some(Event::Hit { speed, .. }) = w.events.first() {
+            return Some(*speed);
+        }
+        w.step(idle());
+    }
+    None
+}
+
+#[test]
+fn light_attack_hits_once_and_adds_damage() {
+    let mut w = face_off(0.3, 0.0);
+    let t = w.tuning().clone();
+    assert!(swing(&mut w, true).is_some());
+    assert_eq!(w.fighters[1].damage, t.light_damage);
+    assert!(w.fighters[1].hitstun > 0);
+    for _ in 0..60 {
+        w.step(idle());
+    }
+    assert_eq!(w.fighters[1].damage, t.light_damage, "one attack hits once");
+}
+
+#[test]
+fn out_of_reach_misses() {
+    let reach = world().tuning().light_reach;
+    let mut w = face_off(reach + 0.2, 0.0);
+    assert_eq!(swing(&mut w, true), None);
+    assert_eq!(w.fighters[1].damage, 0.0);
+}
+
+#[test]
+fn knockback_grows_with_damage() {
+    let low = swing(&mut face_off(0.3, 0.0), false).expect("hit at 0%");
+    let high = swing(&mut face_off(0.3, 80.0), false).expect("hit at 80%");
+    assert!(
+        high > low * 2.0,
+        "80% should launch much further: {low} vs {high}"
+    );
+}
+
+#[test]
+fn dodging_avoids_hits() {
+    let mut w = face_off(0.3, 0.0);
+    let dodge = Input {
+        dodge: true,
+        ..Input::default()
+    };
+    let light = Input {
+        light: true,
+        ..Input::default()
+    };
+    w.step([light, dodge]);
+    for _ in 0..20 {
+        w.step(idle());
+    }
+    assert_eq!(w.fighters[1].damage, 0.0);
+    assert!(matches!(
+        w.fighters[0].action,
+        Action::Attacking { .. } | Action::Idle
+    ));
+}
+
+#[test]
+fn knock_out_costs_a_life_and_respawns() {
+    let mut w = flat();
+    settle(&mut w);
+    let stocks = w.fighters[1].stocks;
+    w.fighters[1].pos = Vec2::new(-100.0, 3.0);
+    w.step(idle());
+    assert!(w.events.contains(&Event::KnockedOut(1)));
+    assert_eq!(w.fighters[1].stocks, stocks - 1);
+    assert!(!w.in_play(1));
+    for _ in 0..(w.tuning().respawn_ticks as u32 + 1) {
+        w.step(idle());
+    }
+    assert!(w.in_play(1));
+    assert_eq!(w.fighters[1].pos, w.arena.spawns[1]);
+    assert_eq!(w.fighters[1].damage, 0.0);
+}
+
+#[test]
+fn last_life_lost_ends_the_match() {
+    let mut w = flat();
+    settle(&mut w);
+    w.fighters[0].stocks = 1;
+    w.fighters[0].pos = Vec2::new(5.0, 500.0);
+    w.step(idle());
+    assert_eq!(w.outcome, Outcome::Over(Some(1)));
+    let before = w.clone();
+    w.step(idle());
+    assert_eq!(w.fighters, before.fighters, "nothing moves after the end");
+}
+
+#[test]
+fn dig_takes_dirt_and_place_puts_it_back() {
+    let mut w = flat();
+    settle(&mut w);
+    let half = w.tuning().fighter_width / 2.0;
+    w.fighters[0].pos = Vec2::new(4.0 + half, 6.0);
+    w.fighters[0].facing = -1;
+    let blocks = w.fighters[0].blocks;
+    let dig = Input {
+        dig: true,
+        ..Input::default()
+    };
+    w.step([dig, Input::default()]);
+    assert_eq!(w.arena.get(3, 5), Tile::Empty);
+    assert_eq!(w.fighters[0].blocks, blocks + 1);
+
+    // Stone can't be dug.
+    let dig_down = Input {
+        dig: true,
+        down: true,
+        ..Input::default()
+    };
+    for _ in 0..20 {
+        w.step(idle());
+    }
+    w.step([dig_down, Input::default()]);
+    assert_eq!(w.arena.get(4, 6), Tile::Stone);
+
+    for _ in 0..20 {
+        w.step(idle());
+    }
+    let place = Input {
+        place: true,
+        ..Input::default()
+    };
+    w.step([place, Input::default()]);
+    assert_eq!(w.arena.get(3, 5), Tile::Dirt);
+    assert_eq!(w.fighters[0].blocks, blocks);
+}
+
+#[test]
+fn cannot_place_inside_a_fighter_or_without_blocks() {
+    let mut w = flat();
+    settle(&mut w);
+    let width = w.tuning().fighter_width;
+    w.fighters[0].pos = Vec2::new(8.0, 6.0);
+    w.fighters[0].facing = 1;
+    w.fighters[1].pos = Vec2::new(8.0 + width + 0.1, 6.0);
+    let place = Input {
+        place: true,
+        ..Input::default()
+    };
+    let (x, y) = w.aim(0, Input::default());
+    w.step([place, Input::default()]);
+    assert_eq!(w.arena.get(x, y), Tile::Empty, "a fighter stands there");
+
+    let mut w = flat();
+    settle(&mut w);
+    w.fighters[0].blocks = 0;
+    let (x, y) = w.aim(0, Input::default());
+    w.step([place, Input::default()]);
+    assert_eq!(w.arena.get(x, y), Tile::Empty, "no blocks to place");
+}
+
+#[test]
+fn holding_a_button_acts_once() {
+    let mut w = face_off(0.3, 0.0);
+    let hold = Input {
+        light: true,
+        ..Input::default()
+    };
+    let mut hits = 0;
+    for _ in 0..120 {
+        w.step([hold, Input::default()]);
+        hits += w
+            .events
+            .iter()
+            .filter(|e| matches!(e, Event::Hit { .. }))
+            .count();
+    }
+    assert_eq!(hits, 1);
+}
+
+#[test]
+fn bots_finish_a_match() {
+    // Core-loop smoke test: two bots fight to a result on the real arena,
+    // hitting and digging on the way.
+    let limit = 300 * u64::from(TICKS_PER_SECOND);
+    let mut w = world();
+    let mut bots = [Bot::new(0, 1), Bot::new(1, 2)];
+    let (mut hits, mut digs) = (0, 0);
+    while w.outcome == Outcome::Playing && w.tick < limit {
+        let inputs = [bots[0].think(&w), bots[1].think(&w)];
+        w.step(inputs);
+        hits += w
+            .events
+            .iter()
+            .filter(|e| matches!(e, Event::Hit { .. }))
+            .count();
+        digs += w
+            .events
+            .iter()
+            .filter(|e| matches!(e, Event::Dug(..)))
+            .count();
+    }
+    assert!(
+        matches!(w.outcome, Outcome::Over(Some(_))),
+        "{:?}",
+        w.outcome
+    );
+    assert!(hits > 10 && digs > 0, "{hits} hits, {digs} digs");
+}
+
+#[test]
+fn bad_data_is_rejected_with_a_reason() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let good = std::fs::read_to_string(root.join("data/tuning.toml")).unwrap();
+    let cases = [
+        (
+            good.replace("gravity = 0.018", "gravity = heavy"),
+            "not a number",
+        ),
+        (good.replace("jumps = 2\n", ""), "missing `jumps`"),
+        (format!("{good}\nwobble = 1\n"), "unknown key `wobble`"),
+        (format!("{good}\njumps = 3\n"), "set twice"),
+        (
+            good.replace("max_fall = 0.45", "max_fall = 2"),
+            "must be from",
+        ),
+        (good.replace("stocks = 3", "stocks = inf"), "finite"),
+    ];
+    for (text, want) in cases {
+        let err = Tuning::parse(&text).expect_err(want).to_string();
+        assert!(err.contains(want), "expected `{want}` in `{err}`");
+    }
+    let maps = [
+        ("", "empty"),
+        ("..1\n.2\n", "wide"),
+        ("1.x2\n", "unknown tile"),
+        ("1..\n...\n", "no spawn `2`"),
+        ("1.1.2\n", "twice"),
+    ];
+    for (map, want) in maps {
+        let err = Arena::parse(map).expect_err(want).to_string();
+        assert!(err.contains(want), "expected `{want}` in `{err}`");
+    }
+}

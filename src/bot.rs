@@ -1,0 +1,84 @@
+//! A simple bot that plays one fighter. It drives the headless match, the
+//! smoke tests and, later, solo play. It sees only what a player sees.
+
+use crate::math::Rng;
+use crate::world::{Action, FIGHTERS, Input, World};
+
+/// A bot for one fighter, with its own seeded random choices.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bot {
+    me: usize,
+    rng: Rng,
+    last: Input,
+}
+
+impl Bot {
+    /// A bot playing fighter `me`.
+    pub fn new(me: usize, seed: u64) -> Self {
+        Self {
+            me,
+            rng: Rng::new(seed),
+            last: Input::default(),
+        }
+    }
+
+    /// Chooses this tick's buttons.
+    pub fn think(&mut self, world: &World) -> Input {
+        let mut input = Input::default();
+        let them = (self.me + 1) % FIGHTERS;
+        if !world.in_play(self.me) {
+            self.last = input;
+            return input;
+        }
+        let t = world.tuning();
+        let me = &world.fighters[self.me];
+        let width = world.arena.width() as f32;
+        let height = world.arena.height() as f32;
+
+        // Off the stage or falling below it: head for the middle and jump.
+        let off_stage = me.pos.x < 1.0 || me.pos.x > width - 1.0 || me.pos.y > height - 1.0;
+        if off_stage {
+            input.x = if me.pos.x < width / 2.0 { 1 } else { -1 };
+            input.jump = me.vel.y > 0.0 && !self.last.jump;
+            self.last = input;
+            return input;
+        }
+
+        if world.in_play(them) {
+            let other = &world.fighters[them];
+            let dx = other.pos.x - me.pos.x;
+            let dy = other.pos.y - me.pos.y;
+            let facing_them = (dx > 0.0) == (me.facing > 0);
+            let reach = t.fighter_width + t.light_reach;
+            let busy = me.action != Action::Idle;
+
+            if dx.abs() > 0.3 {
+                input.x = if dx > 0.0 { 1 } else { -1 };
+            }
+            if dx.abs() < reach && dy.abs() < t.fighter_height && facing_them && !busy {
+                input.x = 0;
+                let heavy = self.rng.below(3) == 0;
+                input.light = !heavy && !self.last.light;
+                input.heavy = heavy && !self.last.heavy;
+            }
+            let them_attacking = matches!(other.action, Action::Attacking { .. });
+            if them_attacking && dx.abs() < reach + 1.0 && self.rng.below(8) == 0 {
+                input.dodge = !self.last.dodge;
+            }
+            // Blocked by a wall: dig through dirt, or jump over.
+            let ahead = world.aim(self.me, Input::default());
+            if input.x != 0 && world.arena.get(ahead.0, ahead.1).solid() {
+                if self.rng.below(2) == 0 {
+                    input.dig = !self.last.dig;
+                } else {
+                    input.jump = !self.last.jump;
+                }
+            }
+            if dy < -t.fighter_height && me.on_ground {
+                input.jump = !self.last.jump;
+            }
+        }
+        self.last = input;
+        input
+    }
+}

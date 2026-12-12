@@ -1,0 +1,5 @@
+# SourceControl visibility rules (read by `sc git import`). Last matching
+# line wins; files no rule matches are private. This repo is public on
+# GitHub, so everything in it is public. Unannounced content never goes in
+# this repo (handbook areas/game.md).
+public **
