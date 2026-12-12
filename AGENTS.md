@@ -60,8 +60,12 @@ window.
   is set; the address is a server detail and never goes in this repo.
   Someone with `projects.manage` adds the project in Dashboard
   (Software health > Add project, repository `ROMAGroup/Driftlight`).
-- **SourceControl:** the repo stays on Git. `.sc-visibility` marks it all
-  public so `sc git import` and `sc git export` round-trip it.
+- **SourceControl:** the repo stays on Git until the studio lead moves
+  it. `.sc-visibility` marks it all public. To try the bridge: `sc init` a
+  new directory, copy `.sc-visibility` into it (a Git commit's policy can
+  only make files more private), then `sc git import <this repo>` and
+  `sc git export <dir>`. Files round-trip; commit ids change because Git
+  signatures are not kept.
 - **AgentEvals:** before picking an agent, model or workflow for a task
   here, check AgentEvals results for that kind of task, or say "not
   measured". A task agents keep getting wrong here becomes an eval there,
