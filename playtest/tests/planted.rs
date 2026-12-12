@@ -341,8 +341,8 @@ fn a_changed_input_is_found_near_its_tick() {
     // Player 1 holds left for a second from tick 500 instead of what the
     // bot did. (A one-tick change can vanish: a busy fighter ignores it.)
     let mut r = record(12);
-    for k in 500..560 {
-        r.inputs[k][0] = Input {
+    for tick in &mut r.inputs[500..560] {
+        tick[0] = Input {
             x: -1,
             ..Input::default()
         };
