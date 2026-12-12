@@ -412,3 +412,59 @@ fn fingerprint_covers_hidden_state() {
         assert_ne!(c.fingerprint(), base, "change {n} must show");
     }
 }
+
+#[test]
+fn a_fighter_pushed_against_a_wall_still_falls() {
+    // Stone walls at columns 7 and 20, floor on row 9. Each fighter starts
+    // in the air beside a wall, walks into it, then lets go. Snapping to a
+    // wall must leave the body touching it, not overlapping it by a
+    // rounding error, or every later fall "hits" the wall and stops.
+    let (t, _) = data();
+    let map = "\
+..1.....................2...
+.......=............=.......
+.......=............=.......
+.......=............=.......
+.......=............=.......
+.......=............=.......
+.......=............=.......
+.......=............=.......
+.......=............=.......
+============================
+";
+    let mut w = World::new(t, Arena::parse(map).expect("test map"));
+    w.fighters[0].pos = Vec2::new(9.5, 3.0);
+    w.fighters[1].pos = Vec2::new(18.5, 3.0);
+    let toward = [
+        Input {
+            x: -1,
+            ..Input::default()
+        },
+        Input {
+            x: 1,
+            ..Input::default()
+        },
+    ];
+    for _ in 0..30 {
+        w.step(toward);
+    }
+    for _ in 0..120 {
+        w.step(idle());
+    }
+    for i in 0..2 {
+        let (min, max) = w.body(i);
+        assert!(
+            !w.arena.solid_in(min, max),
+            "fighter {} overlaps a wall at {:?}",
+            i + 1,
+            w.fighters[i].pos
+        );
+        assert_eq!(
+            w.fighters[i].pos.y,
+            9.0,
+            "fighter {} hangs on the wall at {:?}",
+            i + 1,
+            w.fighters[i].pos
+        );
+    }
+}
