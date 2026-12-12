@@ -144,6 +144,32 @@ fn bookkeeping_errors_are_caught() {
 }
 
 #[test]
+fn limits_and_out_flags_are_caught() {
+    // Each remaining check of `checks::check` must catch its own planted bug.
+    type Plant = fn(&mut World);
+    let cases: [(Plant, &str); 4] = [
+        (
+            |w| w.fighters[0].stocks = w.tuning().stocks as u32 + 1,
+            "more than the",
+        ),
+        (
+            |w| w.fighters[1].blocks = w.tuning().max_blocks as u32 + 1,
+            "the limit is",
+        ),
+        (|w| w.fighters[0].out = true, "out is true with"),
+        (|w| w.outcome = Outcome::Over(Some(0)), "nobody is out"),
+    ];
+    for (plant, want) in cases {
+        let (mut prev, mut now, m) = pair();
+        // Raise the tick before's lives too, so only the planted check fires.
+        plant(&mut now);
+        prev.fighters[0].stocks = prev.fighters[0].stocks.max(now.fighters[0].stocks);
+        let found = checks::check(&prev, &now, m);
+        assert!(found.iter().any(|s| s.contains(want)), "{want}: {found:?}");
+    }
+}
+
+#[test]
 fn physics_failures_stop_the_match_and_name_the_tick() {
     let (t, a) = data();
     let r = play_with(&t, &a, &spec(1), |w, i| {
