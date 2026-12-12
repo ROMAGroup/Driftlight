@@ -76,6 +76,28 @@ impl Canvas {
         }
     }
 
+    /// Mixes `color` into a rectangle's existing pixels: `alpha` 0 leaves
+    /// them, 255 replaces them. For dimming what is behind a panel.
+    pub fn shade_rect(&mut self, x: i32, y: i32, w: i32, h: i32, color: Rgb, alpha: u8) {
+        if w <= 0 || h <= 0 {
+            return;
+        }
+        let x0 = x.clamp(0, self.width as i32) as usize;
+        let y0 = y.clamp(0, self.height as i32) as usize;
+        let x1 = x.saturating_add(w).clamp(0, self.width as i32) as usize;
+        let y1 = y.saturating_add(h).clamp(0, self.height as i32) as usize;
+        let a = u32::from(alpha);
+        let mix = |under: u32, over: u32, shift: u32| {
+            let (u, o) = ((under >> shift) & 0xFF, (over >> shift) & 0xFF);
+            ((u * (255 - a) + o * a + 127) / 255) << shift
+        };
+        for row in y0..y1 {
+            for p in &mut self.pixels[row * self.width + x0..row * self.width + x1] {
+                *p = mix(*p, color, 16) | mix(*p, color, 8) | mix(*p, color, 0);
+            }
+        }
+    }
+
     /// Draws a one-pixel rectangle outline.
     pub fn outline_rect(&mut self, x: i32, y: i32, w: i32, h: i32, color: Rgb) {
         if w <= 0 || h <= 0 {
@@ -163,6 +185,19 @@ mod tests {
         assert_eq!(c.get(3, 2), Some(9));
         c.fill_rect(i32::MAX - 1, 0, i32::MAX, 1, 1); // no overflow panic
         assert_eq!(c.get(5, 0), None);
+    }
+
+    #[test]
+    fn shade_rect_mixes_and_clips() {
+        let mut c = Canvas::new(4, 4);
+        c.clear(rgb(200, 100, 0));
+        c.shade_rect(2, 2, 10, 10, rgb(0, 0, 0), 128);
+        assert_eq!(c.get(0, 0), Some(rgb(200, 100, 0)), "outside untouched");
+        assert_eq!(c.get(3, 3), Some(rgb(100, 50, 0)), "half way to black");
+        c.shade_rect(0, 0, 1, 1, rgb(10, 20, 30), 255);
+        assert_eq!(c.get(0, 0), Some(rgb(10, 20, 30)));
+        c.shade_rect(0, 0, -1, 4, rgb(0, 0, 0), 255);
+        assert_eq!(c.get(1, 1), Some(rgb(200, 100, 0)));
     }
 
     #[test]
