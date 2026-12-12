@@ -470,6 +470,34 @@ fn a_fighter_pushed_against_a_wall_still_falls() {
 }
 
 #[test]
+fn holding_a_button_never_repeats_it() {
+    // With nobody in reach, a held attack button must start one swing,
+    // and a held jump one jump: the action needs a new press to repeat.
+    let mut w = flat();
+    settle(&mut w);
+    let hold = Input {
+        light: true,
+        jump: true,
+        ..Input::default()
+    };
+    let mut swings = 0;
+    let mut jumps = 0;
+    for _ in 0..240 {
+        let before = w.fighters[0].clone();
+        w.step([hold, Input::default()]);
+        let f = &w.fighters[0];
+        if matches!(f.action, Action::Attacking { tick: 0, .. }) {
+            swings += 1;
+        }
+        if f.jumps_used > before.jumps_used {
+            jumps += 1;
+        }
+    }
+    assert_eq!(swings, 1, "a held light attack swung {swings} times");
+    assert_eq!(jumps, 1, "a held jump jumped {jumps} times");
+}
+
+#[test]
 fn a_fighter_never_comes_back_inside_a_block() {
     // While fighter 2 waits to respawn, fighter 1 stands beside the empty
     // spawn and places a block where fighter 2's body will appear.
