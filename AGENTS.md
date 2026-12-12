@@ -34,7 +34,12 @@ knows nothing about this game; rules never import the engine, and
 cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 cargo run --bin headless -- --seed 1                    # bot vs bot, summary line
 cargo run --bin headless -- --seed 1 --shot frame.ppm   # also saves the last frame
+cargo run --release -p playtest -- --matches 20         # headless playtest (CI: --matches 200)
 ```
+The playtest ([docs/playtest.md](docs/playtest.md)) checks replays, physics,
+desyncs, crashes and single-move dominance; CI's `playtest` job runs it on
+every PR.
+
 Look at frames with `--shot` (PPM; `convert frame.ppm frame.png`) before
 calling a visual change done. In a container, the window itself runs under
 `xvfb-run` (needs `libxkbcommon-x11-0` on Linux; desktops have it).
@@ -65,6 +70,9 @@ knocked off and come back, finish a match and press Enter.
 | `assets/` | Exported assets and `CREDITS.md`. None yet. |
 | `tests/` | Headless rule, replay, tuning and drawing tests. |
 | `docs/shots/` | Current screenshots, retaken when visuals change. |
+| `playtest/` | Headless playtest: replays, bot matches and their checks. |
+| `playtest/replays/` | Recorded replays that must keep playing out the same. |
+| `INTERFACES.md` | The playtest report other repos read. |
 | `docs/design.md` | How the systems work and why. |
 
 ## Game-specific rules
@@ -72,6 +80,11 @@ knocked off and come back, finish a match and press Enter.
   clock, thread or hash-map order in the rules; no `sin`,
   `cos` or fused multiply-add in rules until checked across platforms.
   Why: replays and the replay test depend on it.
+- **A replay that stops matching is a finding, not noise.** If your
+  change is meant to alter play, re-record
+  (`cargo run --release -p playtest -- rerecord playtest/replays/*.replay`)
+  and say in the PR why the `end` lines changed. Never re-record to get
+  green when play was not meant to change.
 - **Every gameplay number is in `data/tuning.toml`**, required and
   range-checked by `src/tuning.rs`. A new key gets a check and a test case.
 
@@ -92,5 +105,7 @@ knocked off and come back, finish a match and press Enter.
   here, check AgentEvals results for that kind of task, or say "not
   measured". A task agents keep getting wrong here becomes an eval there,
   with no private game details.
+- **AgentEvals scoreboard:** reads the `roma.playtest/1` annotation from
+  CI's `playtest` job ([INTERFACES.md](INTERFACES.md)) for each PR.
 - **Shared checks:** CI runs the handbook's repo-standard (required files,
   agent files, links, no names) and ci-budget jobs.

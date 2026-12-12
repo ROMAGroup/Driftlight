@@ -40,8 +40,20 @@ How Driftlight's systems work and why.
 - Sees only what a player sees, with its own seeded random choices.
   Walks at the rival, attacks in reach, sometimes dodges, digs or jumps
   past walls, and heads back when off the stage. It is for tests and solo
-  play, not a hard opponent. Known gap: on some seeds two bots stall
-  without a result.
+  play, not a hard opponent. Known gaps, measured by the playtest
+  (2026-12-12, 200 matches): a third of bot-vs-bot matches stall with no
+  result, the bots never place a block, and they land only 27% of heavy
+  attacks.
+
+## Playtest (`playtest/`)
+- A separate crate that uses only the rules' public API, so it tests what
+  the engine and players get. Replays, physics invariants after every
+  tick, a desync replay of every match, panics caught as crashes, and the
+  bot held to one move against the full bot to find dominant moves.
+  Details and baseline: [playtest.md](playtest.md).
+- `World::fingerprint` covers every field that changes in a match
+  (action, facing, cooldowns, held buttons and the result too), so a
+  desync is caught on the tick it starts.
 
 ## Engine (`engine/`)
 - The game's own small 2D engine (studio lead, 2026-12-12). No game code

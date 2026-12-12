@@ -389,6 +389,31 @@ fn bad_data_is_rejected_with_a_reason() {
 }
 
 #[test]
+fn fingerprint_covers_hidden_state() {
+    // Replays compare fingerprints, so state that moves nothing yet must
+    // still change it, or two runs can drift apart unseen.
+    let mut w = world();
+    settle(&mut w);
+    let base = w.fingerprint();
+    let changes: [fn(&mut World); 9] = [
+        |w| w.fighters[0].facing = -w.fighters[0].facing,
+        |w| w.fighters[0].invulnerable += 1,
+        |w| w.fighters[1].dodge_cooldown += 1,
+        |w| w.fighters[1].build_cooldown += 1,
+        |w| w.fighters[0].on_ground = !w.fighters[0].on_ground,
+        |w| w.fighters[0].action = Action::Dodging { tick: 3 },
+        |w| w.fighters[1].last_input.dig = true,
+        |w| w.fighters[1].out = true,
+        |w| w.outcome = Outcome::Over(Some(0)),
+    ];
+    for (n, change) in changes.iter().enumerate() {
+        let mut c = w.clone();
+        change(&mut c);
+        assert_ne!(c.fingerprint(), base, "change {n} must show");
+    }
+}
+
+#[test]
 fn a_fighter_pushed_against_a_wall_still_falls() {
     // Stone walls at columns 7 and 20, floor on row 9. Each fighter starts
     // in the air beside a wall, walks into it, then lets go. Snapping to a

@@ -1,0 +1,30 @@
+driftlight-replay 1
+# Hand-written: player 1 digs the tile under its feet and drops into the
+# hole, places a block over its head, digs it back out, jumps out, then
+# walks to player 2 and attacks (two hits land). Covers digging and
+# placing, which the bots never do.
+data 4337f9ac74665b12
+in 30 - -
+in 1 Dg -
+in 30 - -
+in 1 Up -
+in 30 - -
+in 1 Ug -
+in 30 - -
+in 1 J -
+in 8 - -
+in 1 J -
+in 130 R -
+in 1 a -
+in 20 - -
+in 1 a -
+in 20 - -
+in 1 h -
+in 60 - -
+check 60 f5b4b77ea78acb1a
+check 120 985ebca457d3cc86
+check 180 e82a15ad8c4f22c8
+check 240 abfa27903fba30e2
+check 300 1b130f460236778d
+check 360 b5b0a060bc2ee6d3
+end 366 playing 779129eace1174f5 hits=2 kos=0 dug=2 placed=1

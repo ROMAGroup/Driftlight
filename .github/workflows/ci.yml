@@ -5,11 +5,15 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   repo-standard:
     uses: ROMAGroup/DevelopmentHandbook/.github/workflows/repo-standard.yml@main
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       id-token: write # Dashboard report: proves which repository this is
@@ -30,8 +34,31 @@ jobs:
           server: ${{ vars.DASHBOARD_URL }}
           project: driftlight
           outcome: ${{ job.status }}
+  playtest:
+    # Headless playtest (docs/playtest.md): replays, then 800 bot matches
+    # with physics, desync and crash checks, and single-move dominance.
+    # Fails on any physics, desync, crash or replay failure; warnings
+    # (dominant move, stalls, unused moves) show in the job summary and an
+    # annotation that AgentEvals' scoreboard reads (INTERFACES.md).
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo run --release -q -p playtest -- --matches 200 --json target/playtest.json --markdown target/playtest.md --annotate
+      - name: Job summary
+        if: ${{ !cancelled() }}
+        run: if [ -f target/playtest.md ]; then cat target/playtest.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playtest
+          path: target/playtest.json
+          if-no-files-found: ignore
+          retention-days: 30
   budget:
-    needs: [repo-standard, check]
+    needs: [repo-standard, check, playtest]
     if: ${{ !cancelled() }}
     permissions:
       actions: read
