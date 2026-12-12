@@ -15,24 +15,38 @@ This file is the single source of truth for agent instructions in this repo.
 `CLAUDE.md` and `GEMINI.md` only import it. Edit this file, never those two.
 
 ## Status
-First playable slice, rules only. The rules run headless, are tested and
-replay exactly; two bots (`src/bot.rs`) play full matches. No window yet,
-so no person has played it. Next: the engine (window, drawing, input).
+First playable slice, playable in a window: you against the bot, or two
+players on one keyboard. Rules are headless, tested and replay exactly.
+Shapes and colours only, no art or sound yet. Not yet playtested by a
+person: that is the next step, on a local machine.
 
 ## Engine and languages
-Its own small 2D engine in this repo, no third-party game engine (studio
-lead, 2026-12-12; About's decisions.md). OS-level crates for the window
-are fine, named in the PR with why. The engine reads the rules' state and
-never changes it; rules never import the engine. Rust stable, edition
+Its own small 2D engine in `engine/`, no third-party game engine (studio
+lead, 2026-12-12; About's decisions.md): software pixel canvas, built-in
+font, fixed 60 Hz step, keyboard. Only OS-level crates under it: `winit`
+(window and events) and `softbuffer` (shows a pixel buffer). The engine
+knows nothing about this game; rules never import the engine, and
+`src/render.rs` only reads the rules' state. Rust stable, edition
 2024. Formatter `cargo fmt`, linter `cargo clippy`.
 
 ## Build, run and test
 ```sh
-cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
-cargo run -- --seed 1   # headless bot-vs-bot match, prints a summary line
+cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+cargo run --bin headless -- --seed 1                    # bot vs bot, summary line
+cargo run --bin headless -- --seed 1 --shot frame.ppm   # also saves the last frame
 ```
-Local and interaction testing: nothing to try by hand until there is a
-window.
+Look at frames with `--shot` (PPM; `convert frame.ppm frame.png`) before
+calling a visual change done. In a container, the window itself runs under
+`xvfb-run` (needs `libxkbcommon-x11-0` on Linux; desktops have it).
+
+Local and interaction testing (feel, controls):
+```sh
+cargo run --release              # you against the bot
+cargo run --release -- --two     # two players, one keyboard
+```
+Keys: `cargo run -- --help`. Try: walk, double jump, both attacks at low and
+high damage, dodge through an attack, dig a hole and place a bridge, get
+knocked off and come back, finish a match and press Enter.
 
 ## Layout
 | Path | What goes there |
@@ -42,10 +56,15 @@ window.
 | `src/arena.rs` | The tile grid and map loading. |
 | `src/bot.rs` | The bot that plays a fighter. |
 | `src/tuning.rs` | Loads and checks `data/tuning.toml`; lists every key and range. |
-| `src/main.rs` | Headless bot-vs-bot match. |
+| `src/render.rs` | Draws a match onto the engine's canvas. |
+| `src/controls.rs` | Which keys drive which player. |
+| `src/main.rs` | The game in a window. |
+| `src/bin/headless.rs` | Bot-vs-bot match without a window; `--shot` saves a frame. |
+| `engine/` | The game's own small 2D engine. No game code. |
 | `data/` | `tuning.toml` (every gameplay number), `arena.txt` (the map). |
 | `assets/` | Exported assets and `CREDITS.md`. None yet. |
-| `tests/` | Headless rule, replay and tuning tests. |
+| `tests/` | Headless rule, replay, tuning and drawing tests. |
+| `docs/shots/` | Current screenshots, retaken when visuals change. |
 | `docs/design.md` | How the systems work and why. |
 
 ## Game-specific rules

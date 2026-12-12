@@ -5,12 +5,16 @@ edition = "2024"
 rust-version = "1.85"
 license-file = "LICENSE"
 publish = false
-description = "ROMA's first game: a small prototype."
+description = "ROMA's first game: a 2D dig-and-build fighter."
 
 [dependencies]
+engine = { path = "engine" }
 
 [lints.rust]
 unsafe_code = "forbid"
 
 [profile.release]
 debug = 1
+
+[workspace]
+members = ["engine"]

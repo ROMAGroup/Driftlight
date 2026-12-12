@@ -42,12 +42,32 @@ How Driftlight's systems work and why.
   play, not a hard opponent. Known gap: on some seeds two bots stall
   without a result.
 
-## Engine (next)
-- The game's own small 2D engine, in this repo (studio lead,
-  2026-12-12): window, pixel buffer, fixed-step loop, input, drawing. It
-  reads the rules' state and never changes rules. OS libraries for the
-  window are fine; no third-party game engine. Later it can be lifted
-  into ROMA's real engine.
+## Engine (`engine/`)
+- The game's own small 2D engine (studio lead, 2026-12-12). No game code
+  in it, so it can move into ROMA's real engine later.
+- `Canvas`: a CPU pixel buffer the game draws on (rectangles, outlines,
+  built-in 5x7 font). Works without a window, so tests and `--shot` draw
+  real frames. `blit_scaled` shows it at the largest whole-number scale
+  that fits, centred, nearest-neighbour, so pixels stay sharp.
+- `run`: opens the window (`winit`) and shows the canvas (`softbuffer`).
+  `Game::update` runs exactly 60 times a second from an accumulator; after
+  a stall it runs at most 5 steps to catch up, then drops the backlog
+  rather than freezing. `draw` runs once per shown frame.
+- `Keys`: physical key positions, so controls sit in the same place on
+  any layout. A key pressed and released between two steps still counts
+  for the next step, so quick taps are never lost (found when a scripted
+  tap of Esc did nothing). Focus loss releases every key.
+- Why software drawing, not a GPU API: the slice is rectangles and text;
+  a CPU buffer is simple, works everywhere and needs no shaders. Revisit
+  when frame time says so.
+
+## Look (`src/render.rs`)
+- 16 pixels per tile, a 28-pixel status bar on top. Players are orange
+  and teal, also told apart by side and label, not colour alone.
+- Every attack shows a thin yellow warning line where it will land during
+  startup, then the live hit; a hit fighter flashes light; invulnerable
+  fighters blink; a fighter off screen shows a marker at the edge.
 
 ## Budgets
-Frame-time and memory budgets are set once the engine draws frames.
+Frame-time and memory budgets: not set yet. Set them after the first
+local playtest measures a frame on a real machine.
