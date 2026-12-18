@@ -120,7 +120,7 @@ impl Report {
         let mut out: BTreeMap<Policy, Matchup> = BTreeMap::new();
         for m in &self.matches {
             let [a, b] = m.spec.policies;
-            if a == b {
+            if a == b || (a != Policy::Mixed && b != Policy::Mixed) {
                 continue;
             }
             let side = usize::from(a == Policy::Mixed);
