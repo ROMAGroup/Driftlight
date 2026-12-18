@@ -325,32 +325,35 @@ fn holding_a_button_acts_once() {
 
 #[test]
 fn bots_finish_a_match() {
-    // Core-loop smoke test: two bots fight to a result on the real arena,
-    // hitting and digging on the way.
+    // Core-loop smoke test: bots fight to a result on the real arena,
+    // hitting and digging on the way. Several matches, so the test does
+    // not hang on one seed happening to dig.
     let limit = 300 * u64::from(TICKS_PER_SECOND);
-    let mut w = world();
-    let mut bots = [Bot::new(0, 1), Bot::new(1, 2)];
     let (mut hits, mut digs) = (0, 0);
-    while w.outcome == Outcome::Playing && w.tick < limit {
-        let inputs = [bots[0].think(&w), bots[1].think(&w)];
-        w.step(inputs);
-        hits += w
-            .events
-            .iter()
-            .filter(|e| matches!(e, Event::Hit { .. }))
-            .count();
-        digs += w
-            .events
-            .iter()
-            .filter(|e| matches!(e, Event::Dug(..)))
-            .count();
+    for seed in [1, 3, 5, 7] {
+        let mut w = world();
+        let mut bots = [Bot::new(0, seed), Bot::new(1, seed + 1)];
+        while w.outcome == Outcome::Playing && w.tick < limit {
+            let inputs = [bots[0].think(&w), bots[1].think(&w)];
+            w.step(inputs);
+            hits += w
+                .events
+                .iter()
+                .filter(|e| matches!(e, Event::Hit { .. }))
+                .count();
+            digs += w
+                .events
+                .iter()
+                .filter(|e| matches!(e, Event::Dug(..)))
+                .count();
+        }
+        assert!(
+            matches!(w.outcome, Outcome::Over(Some(_))),
+            "seed {seed}: {:?}",
+            w.outcome
+        );
     }
-    assert!(
-        matches!(w.outcome, Outcome::Over(Some(_))),
-        "{:?}",
-        w.outcome
-    );
-    assert!(hits > 10 && digs > 0, "{hits} hits, {digs} digs");
+    assert!(hits > 40 && digs > 0, "{hits} hits, {digs} digs");
 }
 
 #[test]
@@ -568,4 +571,53 @@ fn a_block_placed_on_a_spawn_is_refused_and_never_lost() {
     }
     assert!(w.in_play(1));
     assert_eq!(total(&w), start, "dirt plus carried blocks changed");
+}
+
+/// Ticks until the bot playing fighter 0 lands a hit on a fighter that
+/// stands still, starting from `place`; `None` if it never does in `secs`.
+fn bot_hits_a_still_target(place: impl Fn(&mut World), secs: u64) -> Option<u64> {
+    let mut w = world();
+    place(&mut w);
+    let mut bot = Bot::new(0, 7);
+    while w.tick < secs * u64::from(TICKS_PER_SECOND) {
+        let input = bot.think(&w);
+        w.step([input, Input::default()]);
+        if w.events
+            .iter()
+            .any(|e| matches!(e, Event::Hit { attacker: 0, .. }))
+        {
+            return Some(w.tick);
+        }
+    }
+    None
+}
+
+#[test]
+fn a_bot_under_a_platform_goes_round_it_to_reach_its_target() {
+    // Playtest stalls: the bot stood under the left platform jumping into
+    // its underside while the other fighter stood on top, for the whole match.
+    let hit = bot_hits_a_still_target(
+        |w| {
+            w.fighters[0].pos = Vec2::new(8.5, 9.0);
+            w.fighters[1].pos = Vec2::new(8.5, 5.0);
+        },
+        20,
+    );
+    assert!(hit.is_some(), "the bot never reached a fighter above it");
+}
+
+#[test]
+fn a_bot_standing_on_its_target_turns_round_and_attacks() {
+    // Playtest stalls: two bots stood almost on top of each other, both
+    // facing away, and neither ever attacked.
+    let hit = bot_hits_a_still_target(
+        |w| {
+            w.fighters[0].pos = Vec2::new(15.0, 9.0);
+            w.fighters[0].facing = 1;
+            w.fighters[1].pos = Vec2::new(14.9, 9.0);
+            w.fighters[1].facing = -1;
+        },
+        5,
+    );
+    assert!(hit.is_some(), "the bot never turned to its target");
 }

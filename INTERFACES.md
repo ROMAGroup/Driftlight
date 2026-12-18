@@ -20,7 +20,8 @@ https://github.com/ROMAGroup/About/blob/main/working-across-repos.md
 - Readers: AgentEvals' agent scoreboard reads the annotation (version 1).
 
 `result` is `pass`, `warn` (nothing broke, something flagged) or `fail`.
-Failure kinds: `physics`, `desync`, `crash`, `replay`. Warning kinds:
+Failure kinds: `physics`, `desync`, `crash`, `replay`, `stalls` (added
+2026-12-18; `failure_counts` gained the key). Warning kinds:
 `dominant-move`, `side-bias`, `stalls`, `unused-move`. Readers must
 ignore keys they don't know.
 

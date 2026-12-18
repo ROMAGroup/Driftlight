@@ -28,6 +28,12 @@ up and down, so without them the physics checks never saw those paths:
 #11 lost a block whenever one was placed on a spawn, and bot play never
 showed it. Each `--matches N` run plays N mash matches.
 
+- `stalls`: full-bot matches end at the time limit more than 20% of the
+  time, and the 95% Wilson interval is wholly above 20%. Bots that can't
+  finish a match can't test the rules. This was a warning until
+  2026-12-18; bots stalled in a third of matches for 14 merges and
+  nobody fixed it, so it fails now.
+
 Every failure names the match (`light-only vs mixed, seed 37`) and tick,
 so it reproduces without re-running everything. Each check has a planted
 bug in `playtest/tests/planted.rs` that it must catch.
@@ -39,7 +45,8 @@ bug in `playtest/tests/planted.rs` that it must catch.
   match, so arena side does not count.
 - `side-bias`: player 1's win share in full-bot matches has a 95% interval
   that excludes 50%.
-- `stalls`: over 20% of full-bot matches end at the time limit.
+- `stalls`: over 20% of full-bot matches end at the time limit, but too
+  few matches ran to be sure (sure is a failure, above).
 - `unused-move`: the bots never used a move, so bot play does not test it.
 
 Warnings do not fail CI because they are balance and bot questions for
@@ -65,6 +72,10 @@ play, re-record and say why in the PR: the diff of the `end` line
   (33%, flagged as stalls). No side bias at 200 matches (an apparent one
   at 20 matches was noise).
 - The bots never place a block.
+
+Since 2026-12-18 (`--matches 200`): the bot walks out from under a
+platform before jumping to an opponent above it, and turns round when it
+stands on its opponent facing away. Stalls fell from 63 to 9 of 200.
 
 ## What it does not check
 - Platforms: CI runs Linux only. Replays recorded on one OS are the check

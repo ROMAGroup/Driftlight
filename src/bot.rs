@@ -54,6 +54,9 @@ impl Bot {
 
             if dx.abs() > 0.3 {
                 input.x = if dx > 0.0 { 1 } else { -1 };
+            } else if !facing_them && dx != 0.0 {
+                // Almost on top of them and facing away: turn round.
+                input.x = if dx > 0.0 { 1 } else { -1 };
             }
             if dx.abs() < reach && dy.abs() < t.fighter_height && facing_them && !busy {
                 input.x = 0;
@@ -75,10 +78,48 @@ impl Bot {
                 }
             }
             if dy < -t.fighter_height && me.on_ground {
-                input.jump = !self.last.jump;
+                // They are above. Under a roof a jump only hits it, so walk
+                // out to the nearer open side first.
+                match self.way_out(world) {
+                    Some(side) => input.x = side,
+                    None => input.jump = !self.last.jump,
+                }
             }
         }
         self.last = input;
         input
     }
+
+    /// If a solid tile is just above this fighter's head, the direction
+    /// (-1 or 1) of the nearer side of that roof.
+    fn way_out(&self, world: &World) -> Option<i8> {
+        let t = world.tuning();
+        let me = &world.fighters[self.me];
+        let half = t.fighter_width / 2.0;
+        let (left, right) = (
+            (me.pos.x - half).floor() as i32,
+            (me.pos.x + half).ceil() as i32 - 1,
+        );
+        let head = (me.pos.y - t.fighter_height).floor() as i32;
+        let solid = |x: i32, y: i32| world.arena.get(x, y).solid();
+        let (x, roof) = (head - ROOF_LOOK..head)
+            .rev()
+            .find_map(|y| (left..=right).find(|&x| solid(x, y)).map(|x| (x, y)))?;
+        // The roof's ends on that row, and how far to walk past each.
+        let (mut l, mut r) = (x, x);
+        while solid(l - 1, roof) && x - l < ROOF_SPAN {
+            l -= 1;
+        }
+        while solid(r + 1, roof) && r - x < ROOF_SPAN {
+            r += 1;
+        }
+        let go_left = me.pos.x + half - l as f32;
+        let go_right = (r + 1) as f32 - (me.pos.x - half);
+        Some(if go_left <= go_right { -1 } else { 1 })
+    }
 }
+
+/// How many tiles above its head a bot looks for a roof.
+const ROOF_LOOK: i32 = 3;
+/// How far along a roof a bot looks for its end.
+const ROOF_SPAN: i32 = 12;
