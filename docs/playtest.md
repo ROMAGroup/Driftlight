@@ -61,7 +61,8 @@ play, re-record and say why in the PR: the diff of the `end` line
 (hits, knock-outs, dug, placed) shows the effect.
 
 ## Baseline (2026-12-12, `--matches 200`, release, 4-core cloud container)
-- 3 replays and 800 matches in 16 s. No physics, desync, crash or replay
+- 3 replays and 800 matches in 16 s (before mash matches; `--matches 200`
+  is 1000 matches since #19). No physics, desync, crash or replay
   failures.
 - `light-only` beats the full bot 138 to 39 (78%, interval 71-83%):
   flagged dominant. `heavy-only` wins 19% (13-26%); `always-dodge` 53%

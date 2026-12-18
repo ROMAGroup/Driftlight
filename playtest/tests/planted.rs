@@ -576,6 +576,8 @@ fn a_stall_that_may_be_luck_only_warns() {
     let report = stall_report(4, 1);
     assert_eq!(report.failure_counts().get("stalls"), Some(&0));
     assert_ne!(report.result(), "fail");
+}
+
 #[test]
 fn mash_matches_differ_by_seed() {
     // Review of #19: the world takes no seed, so only the mash buttons make
