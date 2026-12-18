@@ -51,7 +51,7 @@ fn review20_a_bot_whose_nearer_way_out_is_walled_tries_the_other_side() {
 #[test]
 fn a_bot_walled_on_both_sides_jumps_instead_of_pushing_a_wall() {
     // Both ways out walled: walking either way only pushes into a block,
-    // so the bot jumps (and digs up) as it did before #20.
+    // so the bot jumps, as it did before #20. It does not dig.
     let mut w = world();
     w.arena.set(6, 8, Tile::Dirt);
     w.arena.set(6, 7, Tile::Dirt);
