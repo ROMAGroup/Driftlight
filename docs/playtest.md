@@ -18,9 +18,15 @@ Release builds: debug is about 25 times slower.
 | Kind | How it is found |
 |------|-----------------|
 | `replay` | Each `playtest/replays/*.replay` replays its inputs; the fingerprint at every 60th tick and the end state must match. Says between which ticks it diverged, and whether `data/` changed since recording. |
-| `physics` | After every tick of every match (`playtest/src/checks.rs`): positions, speeds and damage are finite; speed stays under one tile per tick (the movement code's no-tunnelling assumption); no body inside a solid tile; dirt tiles plus carried blocks never change; lives never go up; carried blocks within the limit; "out" matches lives; the result is set once and never changes. |
+| `physics` | After every tick of every match, bot and mash alike (`playtest/src/checks.rs`): positions, speeds and damage are finite; speed stays under one tile per tick (the movement code's no-tunnelling assumption); no body inside a solid tile; dirt tiles plus carried blocks never change; lives never go up; carried blocks within the limit; "out" matches lives; the result is set once and never changes. |
 | `desync` | Every match's recorded inputs are replayed into a fresh world; the fingerprint must match on every tick. Reports the first tick that differs. |
 | `crash` | Panics in the rules are caught and reported with the tick, and the run goes on. |
+
+Mash matches (`mash vs mash`) press seeded random buttons, held a few
+ticks at a time, instead of the bot's. The bots never place blocks or aim
+up and down, so without them the physics checks never saw those paths:
+#11 lost a block whenever one was placed on a spawn, and bot play never
+showed it. Each `--matches N` run plays N mash matches.
 
 Every failure names the match (`light-only vs mixed, seed 37`) and tick,
 so it reproduces without re-running everything. Each check has a planted

@@ -48,8 +48,9 @@ impl Default for Config {
     }
 }
 
-/// Every match a run plays: `matches` of the full bot against itself, then
-/// `matches` per single-move policy, switching sides every match so neither
+/// Every match a run plays: `matches` of the full bot against itself,
+/// `matches` of random buttons against random buttons, then `matches` per
+/// single-move policy, switching sides every match so neither
 /// side's advantage counts for a policy.
 pub fn schedule(config: &Config) -> Vec<MatchSpec> {
     let max_ticks = matches::ticks(config.seconds);
@@ -58,6 +59,13 @@ pub fn schedule(config: &Config) -> Vec<MatchSpec> {
         out.push(MatchSpec {
             seed: config.seed.wrapping_add(k),
             policies: [Policy::Mixed; 2],
+            max_ticks,
+        });
+    }
+    for k in 0..u64::from(config.matches) {
+        out.push(MatchSpec {
+            seed: config.seed.wrapping_add(k),
+            policies: [Policy::Mash; 2],
             max_ticks,
         });
     }

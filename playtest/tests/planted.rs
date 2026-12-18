@@ -278,8 +278,8 @@ fn a_run_is_deterministic() {
     assert_eq!(one.matches, two.matches);
     assert_eq!(
         one.matches.len(),
-        12,
-        "3 baseline + 3 per single-move policy"
+        15,
+        "3 baseline + 3 mash + 3 per single-move policy"
     );
 }
 
@@ -476,4 +476,68 @@ fn ended_matches_stay_ended() {
             .any(|s| s.contains("changed after the match ended")),
         "{found:?}"
     );
+}
+
+/// A bug only placing reaches: every placed block also deletes a dirt tile.
+fn place_loses_a_block(w: &mut World, i: [Input; 2]) {
+    w.step(i);
+    if w.events
+        .iter()
+        .any(|e| matches!(e, driftlight::Event::Placed(..)))
+    {
+        'find: for y in 0..w.arena.height() as i32 {
+            for x in 0..w.arena.width() as i32 {
+                if w.arena.get(x, y) == Tile::Dirt {
+                    w.arena.set(x, y, Tile::Empty);
+                    break 'find;
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn mash_matches_reach_what_the_bots_never_press() {
+    // The bots never place, so a placing bug passes every bot match; the
+    // random-button matches must catch it.
+    let (t, a) = data();
+    let mash = |seed| MatchSpec {
+        seed,
+        policies: [Policy::Mash; 2],
+        max_ticks: 3_000,
+    };
+    for seed in 1..=3 {
+        let r = play_with(&t, &a, &spec(seed), place_loses_a_block);
+        assert!(r.issues.is_empty(), "bots placed after all: {:?}", r.issues);
+    }
+    let caught = (1..=6).any(|seed| {
+        let r = play_with(&t, &a, &mash(seed), place_loses_a_block);
+        r.issues
+            .iter()
+            .any(|i| i.kind == Kind::Physics && i.detail.contains("made or lost"))
+    });
+    assert!(caught, "mash matches missed a block lost on placing");
+    for seed in 1..=3 {
+        let r = play(&t, &a, &mash(seed));
+        assert!(r.issues.is_empty(), "seed {seed}: {:?}", r.issues);
+        let placed: u32 = r.sides.iter().map(|s| s.placed).sum();
+        let dug: u32 = r.sides.iter().map(|s| s.dug).sum();
+        assert!(
+            placed > 0 && dug > 0,
+            "seed {seed}: placed {placed}, dug {dug}"
+        );
+    }
+}
+
+#[test]
+fn every_run_includes_mash_matches() {
+    let specs = playtest::schedule(&Config {
+        matches: 5,
+        ..Config::default()
+    });
+    let n = specs
+        .iter()
+        .filter(|s| s.policies == [Policy::Mash; 2])
+        .count();
+    assert_eq!(n, 5);
 }
