@@ -576,4 +576,21 @@ fn a_stall_that_may_be_luck_only_warns() {
     let report = stall_report(4, 1);
     assert_eq!(report.failure_counts().get("stalls"), Some(&0));
     assert_ne!(report.result(), "fail");
+#[test]
+fn mash_matches_differ_by_seed() {
+    // Review of #19: the world takes no seed, so only the mash buttons make
+    // one mash match differ from the next. If they ignore the seed, a run's
+    // N mash matches are one match played N times.
+    let (t, a) = data();
+    let prints: std::collections::BTreeSet<u64> = (1..=4)
+        .map(|seed| {
+            let spec = MatchSpec {
+                seed,
+                policies: [Policy::Mash; 2],
+                max_ticks: 600,
+            };
+            play(&t, &a, &spec).fingerprint
+        })
+        .collect();
+    assert_eq!(prints.len(), 4, "mash matches repeat across seeds");
 }
