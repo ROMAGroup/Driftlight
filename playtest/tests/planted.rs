@@ -569,6 +569,8 @@ fn bots_that_surely_stall_fail_the_run() {
     assert_eq!(report.result(), "fail");
     assert_eq!(report.failure_counts()["stalls"], 1);
     assert!(report.annotation().starts_with("::error"));
+    // A sure stall is a failure, not also a warning (review of #20).
+    assert!(report.warnings().iter().all(|w| w.kind != "stalls"));
 }
 
 #[test]

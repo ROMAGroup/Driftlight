@@ -6,7 +6,10 @@
 //!   out exactly as recorded.
 //! - **Bot matches**: physics and bookkeeping checked after every tick
 //!   ([`checks`]), each match replayed from its own inputs to catch
-//!   desyncs, and panics caught as crashes.
+//!   desyncs, and panics caught as crashes. Bots that stall in too many
+//!   matches fail the run.
+//! - **Mash matches**: random buttons against random buttons, seeded per
+//!   match, so moves the bot never uses (placing blocks) are played too.
 //! - **Single-move policies**: the bot held to one move plays the full bot;
 //!   a move that wins on its own is flagged as dominant.
 //!
@@ -30,7 +33,8 @@ pub use report::Report;
 /// What to run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
-    /// Mixed-vs-mixed matches, and matches per single-move policy.
+    /// Matches of each kind: full bot against itself, mash against mash,
+    /// and per single-move policy.
     pub matches: u32,
     /// First seed; match `k` uses `seed + k`.
     pub seed: u64,
