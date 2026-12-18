@@ -541,3 +541,60 @@ fn every_run_includes_mash_matches() {
         .count();
     assert_eq!(n, 5);
 }
+
+// ---------- stalls ----------
+
+/// A report of `n` full-bot matches, the first `stalled` of them cut off
+/// before anyone could win.
+fn stall_report(n: u64, stalled: u64) -> Report {
+    let (t, a) = data();
+    let mut report = Report::default();
+    for seed in 0..n {
+        let mut s = spec(seed);
+        if seed < stalled {
+            s.max_ticks = 10;
+        } else {
+            s.max_ticks = 300 * 60;
+        }
+        report.matches.push(play(&t, &a, &s));
+    }
+    report
+}
+
+#[test]
+fn bots_that_surely_stall_fail_the_run() {
+    // For 14 merges the bots stalled in a third of matches and it was only
+    // a warning, so nobody fixed it. Bots that can't finish can't test.
+    let report = stall_report(30, 30);
+    assert_eq!(report.result(), "fail");
+    assert_eq!(report.failure_counts()["stalls"], 1);
+    assert!(report.annotation().starts_with("::error"));
+    // A sure stall is a failure, not also a warning (review of #20).
+    assert!(report.warnings().iter().all(|w| w.kind != "stalls"));
+}
+
+#[test]
+fn a_stall_that_may_be_luck_only_warns() {
+    let report = stall_report(4, 1);
+    assert_eq!(report.failure_counts().get("stalls"), Some(&0));
+    assert_ne!(report.result(), "fail");
+}
+
+#[test]
+fn mash_matches_differ_by_seed() {
+    // Review of #19: the world takes no seed, so only the mash buttons make
+    // one mash match differ from the next. If they ignore the seed, a run's
+    // N mash matches are one match played N times.
+    let (t, a) = data();
+    let prints: std::collections::BTreeSet<u64> = (1..=4)
+        .map(|seed| {
+            let spec = MatchSpec {
+                seed,
+                policies: [Policy::Mash; 2],
+                max_ticks: 600,
+            };
+            play(&t, &a, &spec).fingerprint
+        })
+        .collect();
+    assert_eq!(prints.len(), 4, "mash matches repeat across seeds");
+}

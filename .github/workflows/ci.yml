@@ -35,10 +35,11 @@ jobs:
           project: driftlight
           outcome: ${{ job.status }}
   playtest:
-    # Headless playtest (docs/playtest.md): replays, then 800 bot matches
-    # with physics, desync and crash checks, and single-move dominance.
-    # Fails on any physics, desync, crash or replay failure; warnings
-    # (dominant move, stalls, unused moves) show in the job summary and an
+    # Headless playtest (docs/playtest.md): replays, then 1000 matches (bot,
+    # random-button mash and single-move) with physics, material, desync and
+    # crash checks. Fails on any of those, a replay failure or bots that
+    # surely stall; warnings (dominant move, side bias, unused moves) show
+    # in the job summary and an
     # annotation that AgentEvals' scoreboard reads (INTERFACES.md).
     runs-on: ubuntu-latest
     timeout-minutes: 10

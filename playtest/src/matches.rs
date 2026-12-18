@@ -22,6 +22,9 @@ pub enum Kind {
     Crash,
     /// A recorded replay no longer plays out as recorded.
     Replay,
+    /// Full-bot matches surely end with no result too often: bots that
+    /// can't finish a match can't test the rules.
+    Stalls,
 }
 
 impl Kind {
@@ -32,6 +35,7 @@ impl Kind {
             Kind::Desync => "desync",
             Kind::Crash => "crash",
             Kind::Replay => "replay",
+            Kind::Stalls => "stalls",
         }
     }
 }

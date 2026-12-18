@@ -18,7 +18,8 @@ pub const DOMINANT_RATE: f64 = 0.6;
 /// so it is not luck.
 pub const CONFIDENCE_Z: f64 = 1.96;
 /// Mixed-vs-mixed matches that end with no result above this share are
-/// flagged: bots that stall can't test the rules.
+/// flagged: bots that stall can't test the rules. When the 95% Wilson
+/// interval of the share lies wholly above it, the run fails.
 pub const STALL_SHARE: f64 = 0.2;
 /// Issues listed in full in a report; the count is always complete.
 pub const MAX_LISTED: usize = 50;
@@ -100,12 +101,32 @@ pub struct Warning {
 
 impl Report {
     /// Every failure, matches first.
-    pub fn issues(&self) -> Vec<&Issue> {
+    pub fn issues(&self) -> Vec<Issue> {
         self.matches
             .iter()
             .flat_map(|m| &m.issues)
             .chain(&self.replay_issues)
+            .cloned()
+            .chain(self.stall_issue())
             .collect()
+    }
+
+    /// A failure when full-bot matches surely stall more than
+    /// [`STALL_SHARE`] of the time.
+    fn stall_issue(&self) -> Option<Issue> {
+        let s = self.side_bias();
+        let (lo, _) = wilson(s.undecided, s.matches);
+        (s.matches > 0 && lo > STALL_SHARE).then(|| Issue {
+            kind: Kind::Stalls,
+            source: "full bot vs full bot".to_string(),
+            tick: 0,
+            detail: format!(
+                "{} of {} matches ended with no result (95% interval from {:.0}%): fix the bot so it finishes matches",
+                s.undecided,
+                s.matches,
+                lo * 100.0
+            ),
+        })
     }
 
     /// Mixed-vs-mixed matches: the baseline.
@@ -221,7 +242,8 @@ impl Report {
                 ),
             });
         }
-        if s.matches > 0 && f64::from(s.undecided) / f64::from(s.matches) > STALL_SHARE {
+        let surely = wilson(s.undecided, s.matches).0 > STALL_SHARE;
+        if s.matches > 0 && !surely && f64::from(s.undecided) / f64::from(s.matches) > STALL_SHARE {
             w.push(Warning {
                 kind: "stalls",
                 detail: format!(
@@ -267,11 +289,16 @@ impl Report {
 
     /// Failures by kind, every kind listed.
     pub fn failure_counts(&self) -> BTreeMap<&'static str, usize> {
-        let mut c: BTreeMap<&'static str, usize> =
-            [Kind::Physics, Kind::Desync, Kind::Crash, Kind::Replay]
-                .iter()
-                .map(|k| (k.name(), 0))
-                .collect();
+        let mut c: BTreeMap<&'static str, usize> = [
+            Kind::Physics,
+            Kind::Desync,
+            Kind::Crash,
+            Kind::Replay,
+            Kind::Stalls,
+        ]
+        .iter()
+        .map(|k| (k.name(), 0))
+        .collect();
         for i in self.issues() {
             *c.entry(i.kind.name()).or_default() += 1;
         }
