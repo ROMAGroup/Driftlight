@@ -525,3 +525,47 @@ fn a_fighter_never_comes_back_inside_a_block() {
         w.fighters[1].pos
     );
 }
+
+#[test]
+fn a_block_placed_on_a_spawn_is_refused_and_never_lost() {
+    // Same setup: fighter 2 is away, fighter 1 aims at fighter 2's spawn.
+    // The placement must be refused outright: the block stays carried and
+    // the dirt count does not change when fighter 2 comes back. (Clearing
+    // the dirt on respawn instead destroyed a block: dirt plus carried
+    // blocks must never change in a match.)
+    let mut w = flat();
+    settle(&mut w);
+    let dirt = |w: &World| {
+        let mut n = 0;
+        for y in 0..w.arena.height() as i32 {
+            for x in 0..w.arena.width() as i32 {
+                n += u32::from(w.arena.get(x, y) == Tile::Dirt);
+            }
+        }
+        n
+    };
+    let total = |w: &World| dirt(w) + w.fighters[0].blocks + w.fighters[1].blocks;
+    let start = total(&w);
+    w.fighters[1].pos = Vec2::new(-100.0, 3.0);
+    w.step(idle());
+    let spawn = w.arena.spawns[1];
+    w.fighters[0].pos = Vec2::new(spawn.x - 1.0, spawn.y);
+    w.fighters[0].facing = 1;
+    let carried = w.fighters[0].blocks;
+    let place = Input {
+        place: true,
+        ..Input::default()
+    };
+    w.step([place, Input::default()]);
+    assert_eq!(w.fighters[0].blocks, carried, "a block went onto a spawn");
+    assert!(
+        !w.events.iter().any(|e| matches!(e, Event::Placed(..))),
+        "{:?}",
+        w.events
+    );
+    for _ in 0..(w.tuning().respawn_ticks as u32 + 1) {
+        w.step(idle());
+    }
+    assert!(w.in_play(1));
+    assert_eq!(total(&w), start, "dirt plus carried blocks changed");
+}
