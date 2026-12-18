@@ -91,7 +91,8 @@ impl Bot {
     }
 
     /// If a solid tile is just above this fighter's head, the direction
-    /// (-1 or 1) of the nearer side of that roof.
+    /// (-1 or 1) of the nearer side of that roof whose way is not walled,
+    /// or `None` when both are.
     fn way_out(&self, world: &World) -> Option<i8> {
         let t = world.tuning();
         let me = &world.fighters[self.me];
@@ -115,7 +116,20 @@ impl Bot {
         }
         let go_left = me.pos.x + half - l as f32;
         let go_right = (r + 1) as f32 - (me.pos.x - half);
-        Some(if go_left <= go_right { -1 } else { 1 })
+        // A side is walled when a solid tile stands in the body's rows on
+        // the walk to just past that end; a placed block can do that.
+        let feet = (me.pos.y - 0.01).floor() as i32;
+        let walled = |xs: std::ops::RangeInclusive<i32>| {
+            xs.into_iter().any(|x| (head..=feet).any(|y| solid(x, y)))
+        };
+        let left_open = !walled((l - 1).min(left - 1)..=left - 1);
+        let right_open = !walled(right + 1..=(r + 1).max(right + 1));
+        match (left_open, right_open) {
+            (true, true) => Some(if go_left <= go_right { -1 } else { 1 }),
+            (true, false) => Some(-1),
+            (false, true) => Some(1),
+            (false, false) => None,
+        }
     }
 }
 
