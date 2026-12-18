@@ -256,16 +256,7 @@ impl World {
             if f.respawn == 0 {
                 f.pos = self.arena.spawns[i];
                 f.invulnerable = t.respawn_invulnerable as u32;
-                // Dirt placed on the spawn while the fighter was away is
-                // cleared, so nobody comes back inside a block.
-                let (min, max) = body(&t, f);
-                for y in floor(min.y)..ceil(max.y) {
-                    for x in floor(min.x)..ceil(max.x) {
-                        if self.arena.get(x, y) == Tile::Dirt {
-                            self.arena.set(x, y, Tile::Empty);
-                        }
-                    }
-                }
+                // Nothing to clear: `build` never places a block on a spawn.
             }
             return;
         }
@@ -426,12 +417,22 @@ impl World {
             && self.arena.contains(x, y)
             && self.fighters[i].blocks > 0
             && !self.cell_has_fighter(x, y)
+            && !self.cell_on_spawn(x, y)
         {
             self.arena.set(x, y, Tile::Dirt);
             self.fighters[i].blocks -= 1;
             self.fighters[i].build_cooldown = cooldown;
             self.events.push(Event::Placed(i, x, y));
         }
+    }
+
+    /// Whether a fighter's body standing on either spawn covers the cell,
+    /// so a block placed there would put a returning fighter inside it.
+    fn cell_on_spawn(&self, x: i32, y: i32) -> bool {
+        self.arena.spawns.iter().any(|&pos| {
+            let (min, max) = feet_body(&self.tuning, pos);
+            floor(min.x) <= x && x < ceil(max.x) && floor(min.y) <= y && y < ceil(max.y)
+        })
     }
 
     fn cell_has_fighter(&self, x: i32, y: i32) -> bool {
@@ -608,9 +609,14 @@ impl World {
 }
 
 fn body(t: &Tuning, f: &Fighter) -> (Vec2, Vec2) {
+    feet_body(t, f.pos)
+}
+
+/// The body box of a fighter whose feet are at `pos`.
+fn feet_body(t: &Tuning, pos: Vec2) -> (Vec2, Vec2) {
     (
-        Vec2::new(f.pos.x - t.fighter_width / 2.0, f.pos.y - t.fighter_height),
-        Vec2::new(f.pos.x + t.fighter_width / 2.0, f.pos.y),
+        Vec2::new(pos.x - t.fighter_width / 2.0, pos.y - t.fighter_height),
+        Vec2::new(pos.x + t.fighter_width / 2.0, pos.y),
     )
 }
 
