@@ -5,7 +5,8 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use driftlight::{
-    Action, Arena, Attack, Bot, Event, FIGHTERS, Input, Outcome, TICKS_PER_SECOND, Tuning, World,
+    Action, Arena, Attack, Bot, Event, FIGHTERS, Input, Outcome, Rng, TICKS_PER_SECOND, Tuning,
+    World,
 };
 
 use crate::checks;
@@ -60,6 +61,10 @@ pub enum Policy {
     HeavyOnly,
     /// The bot, but it dodges every attack it sees coming when it can.
     AlwaysDodge,
+    /// Not the bot: random buttons, each set held for a few ticks. Drives
+    /// every input the bots never press (placing, aiming up and down,
+    /// digging anywhere), so the physics checks see those paths too.
+    Mash,
 }
 
 impl Policy {
@@ -74,16 +79,19 @@ impl Policy {
             Policy::LightOnly => "light-only",
             Policy::HeavyOnly => "heavy-only",
             Policy::AlwaysDodge => "always-dodge",
+            Policy::Mash => "mash",
         }
     }
 
     /// Turns the bot's buttons into this policy's. `last` is what this
-    /// side pressed last tick, so presses stay presses.
-    fn apply(self, world: &World, me: usize, bot: Input, last: Input) -> Input {
+    /// side pressed last tick, so presses stay presses. `seed` is the
+    /// match's, so [`Policy::Mash`] repeats exactly.
+    fn apply(self, world: &World, me: usize, bot: Input, last: Input, seed: u64) -> Input {
         let mut out = bot;
         let wants_attack = bot.light || bot.heavy;
         match self {
             Policy::Mixed => {}
+            Policy::Mash => out = mash(seed, me, world.tick),
             Policy::LightOnly => {
                 out.heavy = false;
                 out.light = wants_attack && !last.light;
@@ -106,6 +114,33 @@ impl Policy {
             }
         }
         out
+    }
+}
+
+/// Ticks each random button set is held for, so holds and presses both
+/// happen.
+const MASH_HOLD: u64 = 6;
+
+/// Random buttons for side `me` at `tick`: a pure function of its
+/// arguments, so a mash match replays exactly.
+fn mash(seed: u64, me: usize, tick: u64) -> Input {
+    let mut rng = Rng::new(
+        seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+            ^ (me as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
+            ^ (tick / MASH_HOLD),
+    );
+    let x = rng.below(3) as i8 - 1;
+    let mut chance = |one_in: u32| rng.below(one_in) == 0;
+    Input {
+        x,
+        up: chance(4),
+        down: chance(4),
+        jump: chance(4),
+        light: chance(5),
+        heavy: chance(8),
+        dodge: chance(10),
+        dig: chance(3),
+        place: chance(3),
     }
 }
 
@@ -224,7 +259,7 @@ pub fn play_with(
             let mut now = [Input::default(); FIGHTERS];
             for i in 0..FIGHTERS {
                 let raw = bots[i].think(&world);
-                now[i] = spec.policies[i].apply(&world, i, raw, last[i]);
+                now[i] = spec.policies[i].apply(&world, i, raw, last[i], spec.seed);
             }
             let prev = world.clone();
             step(&mut world, now);
