@@ -117,13 +117,14 @@ impl Bot {
         let go_left = me.pos.x + half - l as f32;
         let go_right = (r + 1) as f32 - (me.pos.x - half);
         // A side is walled when a solid tile stands in the body's rows on
-        // the walk to just past that end; a placed block can do that.
+        // the walk to the column just past that end; a placed block can do
+        // that. An empty range means the body already stands in that column.
         let feet = (me.pos.y - 0.01).floor() as i32;
         let walled = |xs: std::ops::RangeInclusive<i32>| {
             xs.into_iter().any(|x| (head..=feet).any(|y| solid(x, y)))
         };
-        let left_open = !walled((l - 1).min(left - 1)..=left - 1);
-        let right_open = !walled(right + 1..=(r + 1).max(right + 1));
+        let left_open = !walled(l - 1..=left - 1);
+        let right_open = !walled(right + 1..=r + 1);
         match (left_open, right_open) {
             (true, true) => Some(if go_left <= go_right { -1 } else { 1 }),
             (true, false) => Some(-1),
