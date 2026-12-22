@@ -52,6 +52,12 @@ macro_rules! tuning {
                 if let Some((key, _, line)) = values.first() {
                     return Err(DataError(format!("tuning line {line}: unknown key `{key}`")));
                 }
+                if tuning.start_blocks > tuning.max_blocks {
+                    return Err(DataError(format!(
+                        "tuning: `start_blocks` is {}, more than `max_blocks` ({}): a fighter would start over its limit",
+                        tuning.start_blocks, tuning.max_blocks
+                    )));
+                }
                 Ok(tuning)
             }
         }
