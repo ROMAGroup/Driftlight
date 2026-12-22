@@ -365,6 +365,27 @@ fn placing_with_dig_still_held_places_and_never_digs() {
 }
 
 #[test]
+fn dig_wins_when_both_build_buttons_go_down_together() {
+    let mut w = flat();
+    settle(&mut w);
+    let half = w.tuning().fighter_width / 2.0;
+    w.fighters[0].pos = Vec2::new(4.0 + half, 6.0);
+    w.fighters[0].facing = -1;
+    let both = Input {
+        dig: true,
+        place: true,
+        ..Input::default()
+    };
+    w.step([both, Input::default()]);
+    assert_eq!(w.events, [Event::Dug(0, 3, 5)]);
+    // Held on, neither repeats, though there is room to place now.
+    for _ in 0..60 {
+        w.step([both, Input::default()]);
+        assert!(w.events.is_empty(), "{:?}", w.events);
+    }
+}
+
+#[test]
 fn bots_finish_a_match() {
     // Core-loop smoke test: bots fight to a result on the real arena,
     // hitting and digging on the way. Several matches, so the test does
@@ -414,7 +435,13 @@ fn bad_data_is_rejected_with_a_reason() {
             "must be from",
         ),
         (good.replace("stocks = 3", "stocks = inf"), "finite"),
+        (
+            good.replace("start_blocks = 4", "start_blocks = 21"),
+            "more than `max_blocks`",
+        ),
     ];
+    let full = good.replace("start_blocks = 4", "start_blocks = 20");
+    assert_eq!(Tuning::parse(&full).unwrap().start_blocks, 20.0);
     for (text, want) in cases {
         let err = Tuning::parse(&text).expect_err(want).to_string();
         assert!(err.contains(want), "expected `{want}` in `{err}`");
