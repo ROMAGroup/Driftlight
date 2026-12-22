@@ -324,6 +324,47 @@ fn holding_a_button_acts_once() {
 }
 
 #[test]
+fn placing_with_dig_still_held_places_and_never_digs() {
+    let mut w = flat();
+    settle(&mut w);
+    let half = w.tuning().fighter_width / 2.0;
+    w.fighters[0].pos = Vec2::new(4.0 + half, 6.0);
+    w.fighters[0].facing = -1;
+    let hold = Input {
+        dig: true,
+        ..Input::default()
+    };
+    w.step([hold, Input::default()]);
+    assert_eq!(w.events, [Event::Dug(0, 3, 5)]);
+    // Dig stays down long past the cooldown, then place is pressed too.
+    for _ in 0..60 {
+        w.step([hold, Input::default()]);
+        assert!(w.events.is_empty(), "{:?}", w.events);
+    }
+    let blocks = w.fighters[0].blocks;
+    w.step([
+        Input {
+            place: true,
+            ..hold
+        },
+        Input::default(),
+    ]);
+    assert_eq!(w.events, [Event::Placed(0, 3, 5)]);
+    assert_eq!(w.fighters[0].blocks, blocks - 1);
+    // The other way round: place stays down, a new press of dig digs.
+    let hold = Input {
+        place: true,
+        ..Input::default()
+    };
+    for _ in 0..60 {
+        w.step([hold, Input::default()]);
+        assert!(w.events.is_empty(), "{:?}", w.events);
+    }
+    w.step([Input { dig: true, ..hold }, Input::default()]);
+    assert_eq!(w.events, [Event::Dug(0, 3, 5)]);
+}
+
+#[test]
 fn bots_finish_a_match() {
     // Core-loop smoke test: bots fight to a result on the real arena,
     // hitting and digging on the way. Several matches, so the test does
