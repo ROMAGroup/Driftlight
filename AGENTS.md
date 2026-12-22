@@ -6,16 +6,12 @@ to production quality so ROMA's tools and agents learn from it before the
 studio's first real game: when something here goes wrong, fix the cause in
 the handbook, AgentEvals or the tool too, not only here.
 
-Org context: read https://github.com/ROMAGroup/About/blob/main/AGENTS.md first.
-How to work: follow https://github.com/ROMAGroup/DevelopmentHandbook/blob/main/AGENTS.md,
-including its game pages (areas/game.md). Rules below only add to or override it.
-Cross-repo rules: https://github.com/ROMAGroup/About/blob/main/working-across-repos.md
-Every PR: run Rivet's change passport first ([rivet.md](https://github.com/ROMAGroup/DevelopmentHandbook/blob/main/standards/rivet.md)), then
-review it with a fresh subagent, record the verdict and merge with the handbook's
-`tools/merge_pr.py` ([review-before-merge.md](https://github.com/ROMAGroup/DevelopmentHandbook/blob/main/standards/review-before-merge.md)).
-
-This file is the single source of truth for agent instructions in this repo.
-`CLAUDE.md` and `GEMINI.md` only import it. Edit this file, never those two.
+How ROMA works: read
+https://github.com/ROMAGroup/DevelopmentHandbook/blob/main/AGENTS.md first. It is
+enough to start, and says when to open more; its game pages start at
+areas/game.md. This file adds to it.
+Only this file holds agent instructions here; `CLAUDE.md` and `GEMINI.md`
+import it.
 
 ## Status
 First playable slice, playable in a window: you against the bot, or two
@@ -57,26 +53,12 @@ high damage, dodge through an attack, dig a hole and place a bridge, get
 knocked off and come back, finish a match and press Enter.
 
 ## Layout
-| Path | What goes there |
-|------|-----------------|
-| `GAME.md` | Public brief: pitch, pillars, what it is not, status. |
-| `src/world.rs` | Every rule and all match state. Headless, deterministic. |
-| `src/arena.rs` | The tile grid and map loading. |
-| `src/bot.rs` | The bot that plays a fighter. |
-| `src/tuning.rs` | Loads and checks `data/tuning.toml`; lists every key and range. |
-| `src/render.rs` | Draws a match onto the engine's canvas. |
-| `src/controls.rs` | Which keys drive which player. |
-| `src/main.rs` | The game in a window. |
-| `src/bin/headless.rs` | Bot-vs-bot match without a window; `--shot` saves a frame. |
-| `engine/` | The game's own small 2D engine. No game code. |
-| `data/` | `tuning.toml` (every gameplay number), `arena.txt` (the map). |
-| `assets/` | Exported assets and `CREDITS.md`. None yet. |
-| `tests/` | Headless rule, replay, tuning and drawing tests. |
-| `docs/shots/` | Current screenshots, retaken when visuals change. |
-| `playtest/` | Headless playtest: replays, bot matches and their checks. |
-| `playtest/replays/` | Recorded replays that must keep playing out the same. |
-| `INTERFACES.md` | The playtest report other repos read. |
-| `docs/design.md` | How the systems work and why. |
+`src/` holds the rules (`world.rs`: every rule and all match state), the bot,
+drawing and the two programs; `engine/` the engine; `playtest/` the headless
+playtest and its recorded replays; `data/` every gameplay number and the map.
+`INTERFACES.md` is the playtest report that other repos read,
+`docs/design.md` how the systems work, `docs/shots/` the current pictures,
+retaken when visuals change.
 
 ## Game-specific rules
 - **Rules stay deterministic.** Randomness only from a seeded `Rng`; no
@@ -104,11 +86,5 @@ knocked off and come back, finish a match and press Enter.
   only make files more private), then `sc git import <this repo>` and
   `sc git export <dir>`. Files round-trip; commit ids change because Git
   signatures are not kept.
-- **AgentEvals:** before picking an agent, model or workflow for a task
-  here, check AgentEvals results for that kind of task, or say "not
-  measured". A task agents keep getting wrong here becomes an eval there,
-  with no private game details.
 - **AgentEvals scoreboard:** reads the `roma.playtest/1` annotation from
   CI's `playtest` job ([INTERFACES.md](INTERFACES.md)) for each PR.
-- **Shared checks:** CI runs the handbook's repo-standard (required files,
-  agent files, links, no names) and ci-budget jobs.
