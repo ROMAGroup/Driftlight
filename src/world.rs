@@ -297,7 +297,8 @@ impl World {
                     } else if f.build_cooldown == 0
                         && (pressed(input.dig, last.dig) || pressed(input.place, last.place))
                     {
-                        build = Some(input.dig);
+                        // The button pressed now, not one still held.
+                        build = Some(pressed(input.dig, last.dig));
                     }
                     if pressed(input.jump, last.jump) && f.jumps_used < t.jumps as u32 {
                         f.vel.y = -t.jump_speed;
