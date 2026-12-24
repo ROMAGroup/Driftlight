@@ -25,8 +25,8 @@ lead, 2026-12-12; About's decisions.md): software pixel canvas, built-in
 font, fixed 60 Hz step, keyboard. Only OS-level crates under it: `winit`
 (window and events) and `softbuffer` (shows a pixel buffer). The engine
 knows nothing about this game; rules never import the engine, and
-`src/render.rs` only reads the rules' state. Rust stable, edition
-2024. Formatter `cargo fmt`, linter `cargo clippy`.
+`src/render.rs` only reads the rules' state. Rust as in
+`rust-toolchain.toml`, edition 2024. Formatter `cargo fmt`, linter `cargo clippy`.
 
 ## Build, run and test
 ```sh
